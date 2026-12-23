@@ -11,8 +11,9 @@
    • Two bitmaps of it are prepared once; close-ups are drawn as live text.
    • The words drift gently in a few prepared layers. The motion pauses in
      hidden tabs, in the photo view and with "reduce motion" on.
-   • Hovering a word reveals that word's original photograph colour and
-     zooms it slightly; every other word remains white.
+   • Hovering a word changes THAT word's colour directly (no overlay layer).
+     Nearby words get a softer tint based on distance from the cursor.
+     The word under the cursor grows slightly and shows its photograph colour.
    ========================================================================== */
 
 (function () {
@@ -48,6 +49,10 @@
   const FLOAT_PX        = 2.4;    // drift distance, in photo pixels
   const FLOAT_FRAME_MS  = 32;     // about 30 frames a second while drifting
   const WORD_OVERLAP    = 0.32;   // share of each word overlapped by the next
+
+  const HOVER_SOFT_MULT = 8;      // soft radius = fontPx * this
+  const HOVER_ZOOM      = 0.14;   // hovered word grows by this much
+  const HOVER_NEAR_MAX  = 0.35;   // strongest tint for non-direct words
 
   const SIDE_TEXT_ALPHA_MIN = 0.16;
   const SIDE_TEXT_ALPHA_MAX = 0.32;
@@ -443,7 +448,6 @@
 
     /* hover-word state */
     hoverWords: new Set(), // words currently coloured / fading back
-    hoverTarget: null,
     hoverLast: 0,
     pointer: { cx: 0, cy: 0, inside: false }
   };
@@ -777,23 +781,57 @@
     };
   }
 
-  /* Solid letters first, then coloured and faded by the opacity map. */
+  /* Solid letters first, then coloured and faded by the opacity map.
+     Hovered words are drawn with their photograph colour and slight zoom.
+     Uses destination-in so each word's own RGB is preserved while the
+     tone map's alpha is applied. */
   function stencil(g, words, t, zoom = 1) {
     textSetup(g);
-    g.fillStyle = g.strokeStyle = '#fff';
-    /* Thickening helps at a distance; close up the letters stay fine. */
     g.lineWidth = CFG.fontPx * STROKE_W * Math.min(1, 1.5 / zoom);
     const offsets = [];
     for (let i = 0; i < LAYERS; i++) offsets.push(drift(i, t, zoom));
+
+    /* Pass 1: non-hovered words in white. */
+    g.fillStyle = '#fff';
+    g.strokeStyle = '#fff';
     for (const w of words) {
+      if ((w._hover || 0) > 0) continue;
       const o = offsets[w.layer];
       const max = w.max || 10000;
       g.globalAlpha = o.a;
       g.fillText(w.text, w.x + o.x, w.y + o.y, max);
       g.strokeText(w.text, w.x + o.x, w.y + o.y, max);
     }
+
+    /* Pass 2: hovered words in their photograph colour, on top. */
+    for (const w of words) {
+      const p = w._hover || 0;
+      if (p <= 0) continue;
+      const o = offsets[w.layer];
+      const max = w.max || 10000;
+      const col = w._col || INK;
+      const r  = Math.round(255 + (col[0] - 255) * p);
+      const gr = Math.round(255 + (col[1] - 255) * p);
+      const b  = Math.round(255 + (col[2] - 255) * p);
+      g.fillStyle = g.strokeStyle = `rgb(${r},${gr},${b})`;
+      g.globalAlpha = o.a;
+
+      const s = 1 + HOVER_ZOOM * p;
+      if (s > 1.001) {
+        g.save();
+        g.translate(w.x + o.x + w.w / 2, w.y + o.y);
+        g.scale(s, s);
+        g.fillText(w.text, -w.w / 2, 0, max);
+        g.strokeText(w.text, -w.w / 2, 0, max);
+        g.restore();
+      } else {
+        g.fillText(w.text, w.x + o.x, w.y + o.y, max);
+        g.strokeText(w.text, w.x + o.x, w.y + o.y, max);
+      }
+    }
+
     g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-in';
+    g.globalCompositeOperation = 'destination-in';
     g.imageSmoothingQuality = 'high';
     g.drawImage(state.toneCv, 0, 0, state.W, state.H);
     g.globalCompositeOperation = 'source-over';
@@ -824,7 +862,6 @@
 
   function rebuild() {
     state.hoverWords.clear();
-    state.hoverTarget = null;
     buildTone();
     buildWords();
     forceFocusWord();
@@ -980,7 +1017,9 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /* The floating words: live text in close-ups, prepared layers otherwise. */
+  /* The floating words: live text in close-ups, prepared layers otherwise.
+     When hovering in bitmap mode, the hover region is redrawn as live text
+     so the hovered words can be coloured directly. */
   function drawPortrait(g, cam, vw, vh, t, moving) {
     const list = cam.z > BITMAP_SCALE * 1.05 ? visibleWords(cam, vw, vh) : null;
 
@@ -1007,8 +1046,66 @@
         g.drawImage(set[i], o.x, o.y, state.W, state.H);
       }
       g.globalAlpha = 1;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+
+      if (state.hoverWords.size > 0) {
+        drawHoverRegion(g, cam, vw, vh, t);
+      }
     }
-    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /* Redraws only the region containing hovered words as live text, so
+     hovered words get their photograph colour without an overlay layer. */
+  function drawHoverRegion(g, cam, vw, vh, t) {
+    const hoverSet = state.hoverWords;
+    const zoom = cam.z > BITMAP_SCALE * 1.05 ? cam.z : 1;
+    const half = CFG.line / 2 + 2;
+
+    /* Union bounding box of all hovered words (in world units, drifted). */
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const w of hoverSet) {
+      const o = drift(w.layer, t, zoom);
+      bx0 = Math.min(bx0, w.x + o.x - 2);
+      by0 = Math.min(by0, w.y + o.y - half);
+      bx1 = Math.max(bx1, w.x + o.x + w.w + 2);
+      by1 = Math.max(by1, w.y + o.y + half);
+    }
+    if (!isFinite(bx0)) return;
+
+    /* Convert to screen coordinates. */
+    const sx = (bx0 - cam.x) * cam.z + vw / 2;
+    const sy = (by0 - cam.y) * cam.z + vh / 2;
+    const sw = (bx1 - bx0) * cam.z;
+    const sh = (by1 - by0) * cam.z;
+
+    if (sw < 1 || sh < 1 || sx > vw || sy > vh || sx + sw < 0 || sy + sh < 0) return;
+
+    /* Include words whose base positions may be slightly outside the drifted
+       bbox, due to drift. */
+    const pad = FLOAT_PX + 4;
+    const regionWords = queryRect(bx0 - pad, by0 - pad, bx1 + pad, by1 + pad);
+    if (!regionWords.length) return;
+
+    /* Render the region's words as live text in the scratch canvas. */
+    if (layerCv.width !== vw || layerCv.height !== vh) {
+      layerCv.width = vw;
+      layerCv.height = vh;
+    }
+    const lg = layerCv.getContext('2d');
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+    lg.clearRect(0, 0, vw, vh);
+    applyCamera(lg, cam, vw, vh);
+    stencil(lg, regionWords, t, zoom);
+
+    /* Clip the main canvas to the region, clear the bitmap there, and draw
+       the live-text region on top. */
+    g.save();
+    g.beginPath();
+    g.rect(sx, sy, sw, sh);
+    g.clip();
+    g.clearRect(sx, sy, sw, sh);
+    g.drawImage(layerCv, 0, 0);
+    g.restore();
   }
 
   /* "For You MJ" shines at the start and settles into the portrait. */
@@ -1025,7 +1122,18 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /* ---- 12b. Hover word (colour reveal + slight zoom) ---------------------- */
+  /* The untouched photograph, straight from the decoded image. */
+  function drawPhoto(g, cam, vw, vh, alpha) {
+    applyCamera(g, cam, vw, vh);
+    g.globalAlpha = alpha;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(state.img, 0, 0, state.W, state.H);
+    g.globalAlpha = 1;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /* ---- 12b. Hover colour (direct on the words, no separate layer) -------- */
 
   function sampleColour(w) {
     const { W, H, photoData } = state;
@@ -1050,72 +1158,91 @@
       : [255, 255, 255];
   }
 
-  function hoverDriftZoom() {
-    return state.cam.z > BITMAP_SCALE * 1.05 ? state.cam.z : 1;
-  }
-
-  function findWordUnder(wx, wy, t, zoom) {
-    const reach = CFG.line * 3 + FLOAT_PX;
-    const list = queryRect(wx - reach, wy - reach, wx + reach, wy + reach);
-    const half = CFG.line / 2 + 1;
-    const padX = CFG.fontPx * 0.25;
-    let best = null;
-    let bestD = Infinity;
-
-    for (const w of list) {
-      const o = drift(w.layer, t, zoom);
-      const x0 = w.x + o.x;
-      const y0 = w.y + o.y;
-
-      if (wx < x0 - padX || wx > x0 + w.w + padX) continue;
-      if (Math.abs(wy - y0) > half) continue;
-
-      const d = Math.hypot(wx - (x0 + w.w / 2), wy - y0);
-      if (d < bestD) {
-        bestD = d;
-        best = w;
-      }
-    }
-
-    return best;
-  }
-
-  /* Smoothly moves every hovered word towards or away from full colour. */
+  /* Smoothly moves every hovered word towards or away from full colour.
+     The word directly under the cursor gets full strength; nearby words
+     get a softer tint based on distance from the cursor. */
   function updateHover(now, t) {
     const dt = Math.min(80, Math.max(0, now - state.hoverLast));
     state.hoverLast = now;
     const set = state.hoverWords;
 
-    let target = null;
+    const targets = new Map(); // word -> strength (0..1)
+
     if (isDone() && state.photoAlpha < 1 &&
         !state.tween && !state.fade && state.pointer.inside) {
       Object.assign(
         state.mouse,
         screenToWorld(state.pointer.cx, state.pointer.cy)
       );
-      target = findWordUnder(
-        state.mouse.x,
-        state.mouse.y,
-        t,
-        hoverDriftZoom()
-      );
-    }
-    state.hoverTarget = target;
+      const mx = state.mouse.x, my = state.mouse.y;
+      const zoom = state.cam.z > BITMAP_SCALE * 1.05 ? state.cam.z : 1;
+      const soft = CFG.fontPx * HOVER_SOFT_MULT;
+      const reach = soft + 4;
+      const half = CFG.line / 2;
 
-    if (target && !set.has(target)) {
-      target._hover = target._hover || 0;
-      set.add(target);
+      const list = queryRect(mx - reach, my - reach, mx + reach, my + reach);
+
+      /* First pass: identify the direct word (cursor inside its rectangle,
+         closest centre). */
+      let direct = null;
+      let directCDist = Infinity;
+      const info = [];
+
+      for (const w of list) {
+        const o = drift(w.layer, t, zoom);
+        const cx = w.x + o.x + w.w / 2;
+        const cy = w.y + o.y;
+
+        const dx = Math.max(0, Math.abs(mx - cx) - w.w / 2);
+        const dy = Math.max(0, Math.abs(my - cy) - half);
+        const rdist = Math.hypot(dx, dy);
+        info.push([w, cx, cy, rdist]);
+
+        if (rdist < 0.5) {
+          const cdist = Math.hypot(mx - cx, my - cy);
+          if (cdist < directCDist) {
+            directCDist = cdist;
+            direct = w;
+          }
+        }
+      }
+
+      /* Second pass: assign strengths. */
+      for (const [w, cx, cy, rdist] of info) {
+        let s;
+        if (w === direct) {
+          s = 1;
+        } else if (rdist < soft) {
+          const u = 1 - rdist / soft;
+          s = u * u * u * HOVER_NEAR_MAX;
+        } else {
+          continue;
+        }
+        if (s > 0.005) {
+          targets.set(w, s);
+          if (!w._col) w._col = sampleColour(w);
+        }
+      }
     }
 
+    /* Add new hovered words to the active set. */
+    for (const w of targets.keys()) {
+      if (!set.has(w)) {
+        w._hover = w._hover || 0;
+        set.add(w);
+      }
+    }
+
+    /* Smoothly interpolate hover progress. */
     let changed = false;
     const k = 1 - Math.exp(-dt / 110);
 
     for (const w of Array.from(set)) {
-      const goal = w === target ? 1 : 0;
+      const goal = targets.get(w) || 0;
       const cur = w._hover || 0;
       let next = cur + (goal - cur) * k;
 
-      if (goal === 0 && next < 0.01) next = 0;
+      if (goal === 0 && next < 0.005) next = 0;
       if (goal === 1 && next > 0.995) next = 1;
 
       if (next !== cur) changed = true;
@@ -1125,57 +1252,6 @@
     }
 
     return changed;
-  }
-
-  /* The word under the pointer shows its photograph colour and grows a
-     little; every other word stays white. */
-  function drawHover(g, t) {
-    const set = state.hoverWords;
-    if (!set.size) return false;
-
-    const zoom = hoverDriftZoom();
-    let drew = false;
-
-    applyCamera(g, state.cam, cv.width, cv.height);
-
-    for (const w of set) {
-      const p = w._hover;
-      if (!p || p <= 0) continue;
-
-      const o = drift(w.layer, t, zoom);
-      const col = w._col || (w._col = sampleColour(w));
-      const s = 1 + 0.14 * p;
-
-      g.save();
-      g.translate(w.x + o.x + w.w / 2, w.y + o.y);
-      g.scale(s, s);
-      g.font = fontStr();
-      g.textBaseline = 'middle';
-      g.textAlign = 'start';
-      g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-      g.globalAlpha = p;
-
-      if (w.max) g.fillText(w.text, -w.w / 2, 0, w.max);
-      else g.fillText(w.text, -w.w / 2, 0);
-
-      g.restore();
-      drew = true;
-    }
-
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    return drew;
-  }
-
-  /* The untouched photograph, straight from the decoded image. */
-  function drawPhoto(g, cam, vw, vh, alpha) {
-    applyCamera(g, cam, vw, vh);
-    g.globalAlpha = alpha;
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(state.img, 0, 0, state.W, state.H);
-    g.globalAlpha = 1;
-    g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   /* ---- 13. Frame scheduling ----------------------------------------------- */
@@ -1214,7 +1290,7 @@
     const floating = !calm.matches && state.photoAlpha < 1 &&
       (phase() === 'reveal' || isDone());
     const busy = state.reveal || state.tween || state.fade || state.pinch ||
-      state.sceneDirty || state.mouse.x > -9000;
+      state.sceneDirty || state.pointer.inside;
 
     if (floating && !busy && now - state.lastDraw < FLOAT_FRAME_MS) {
       invalidate();
@@ -1263,8 +1339,6 @@
       } else if (!isDone()) {
         drawFocusGlow(ctx, 1, t);
       }
-
-      drawHover(ctx, t);
     } else {
       drawSideText(ctx, state.cam, cv.width, cv.height, 1);
     }
