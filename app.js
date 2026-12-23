@@ -1,12 +1,12 @@
 /* ==========================================================================
    Love Letter Portrait — app.js
-   Sealed letter -> "For You MJ" -> pull-back -> word portrait -> photograph.
+   Sealed letter -> "For You MJ" -> pull-back -> word portrait.
 
    Phases (body[data-phase]): sealed > opening > reveal > done
 
    Rendering
-   • The word portrait is the photograph seen through the letters, over a
-     dimmed copy of the same photograph. Nothing is written back to mj.jpg.
+   • The portrait is made of text only: each letter takes the photograph's
+     colour. The photograph itself appears only via "Words / Photo".
    • Two bitmaps of it are prepared once; close-ups are drawn as live text.
    • The finished scene is cached and only redrawn when the camera or the
      layout changes. Nothing runs while the picture is still.
@@ -22,7 +22,7 @@
   const CFG = {
     fontPx: 6,
     line: 7,
-    gap: 4,
+    gap: 3,
     hover: 40,          // brush radius in photo pixels
     contrast: 1.00,     // 1.00 = the photograph's own tones
     brightness: 1.00,
@@ -35,8 +35,9 @@
   const BITMAP_SCALE    = LOW_MEMORY ? 1 : 2;
   const CELL            = 64;
   const LIVE_MAX_WORDS  = 900;    // most words drawn as text in a moving frame
-  const UNDER_ALPHA     = 0.55;   // photo showing through the gaps
-  const LIFT_ALPHA      = 0.30;   // extra light on the letters
+  const LIFT_ALPHA      = 0.80;   // extra light on the letters
+  const STROKE_W        = 0.35;   // thickens letters so the colour reads
+  const TONE_GAMMA      = 0.80;   // lifts dark hair off the black background
 
   const SIDE_TEXT_ALPHA_MIN = 0.16;
   const SIDE_TEXT_ALPHA_MAX = 0.32;
@@ -52,7 +53,6 @@
   const HOLD_MS  = 1000;
   const ZOOM_MS  = 3000;
   const PAUSE_MS = 800;
-  const FADE_MS  = 2000;
 
   const FONT_WAIT_MS      = 3500;
   const OPEN_FALLBACK_MS  = 2600;
@@ -564,7 +564,7 @@
     const out = g.createImageData(W, H);
     const lut = new Uint8ClampedArray(256);
     for (let v = 0; v < 256; v++) {
-      lut[v] = ((v / 255 - 0.5) * CFG.contrast + 0.5) * CFG.brightness * 255;
+      lut[v] = ((Math.pow(v / 255, TONE_GAMMA) - 0.5) * CFG.contrast + 0.5) * CFG.brightness * 255;
     }
     const d = out.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -665,10 +665,22 @@
     const y = Math.round((focus.y - half) / CFG.line) * CFG.line + half;
     const left = focus.x - w / 2;
 
-    state.words = state.words.filter((wd) =>
-      Math.abs(wd.y - y) > half ||
-      wd.x + wd.w < left - 2 ||
-      wd.x > left + w + 2);
+    let gapStart = left, gapEnd = left + w;
+    state.words = state.words.filter((wd) => {
+      if (Math.abs(wd.y - y) > half ||
+          wd.x + wd.w < left - 2 || wd.x > left + w + 2) return true;
+      gapStart = Math.min(gapStart, wd.x);
+      gapEnd = Math.max(gapEnd, wd.x + wd.w);
+      return false;
+    });
+
+    /* Refill both sides so no black hole is left around the focal word. */
+    [[gapStart, left - CFG.gap], [left + w + CFG.gap, gapEnd]].forEach(([a, b]) => {
+      if (b - a < 2) return;
+      const filler = makeWord('I love you', a, y, b - a, 0);
+      filler.max = b - a;          // squeezed to fit exactly
+      state.words.push(filler);
+    });
 
     state.focusWord = makeWord(FOCUS_WORD_TEXT, left, y, w, 0);
     state.words.push(state.focusWord);
@@ -724,8 +736,13 @@
   /* White letters, then keep the photograph only where the letters are. */
   function stencil(g, words) {
     textSetup(g);
-    g.fillStyle = '#fff';
-    for (const w of words) g.fillText(w.text, w.x, w.y);
+    g.fillStyle = g.strokeStyle = '#fff';
+    g.lineWidth = STROKE_W;
+    for (const w of words) {
+      const max = w.max || 10000;
+      g.fillText(w.text, w.x, w.y, max);
+      g.strokeText(w.text, w.x, w.y, max);
+    }
     g.globalCompositeOperation = 'source-in';
     g.imageSmoothingQuality = 'high';
     g.drawImage(state.toneCv, 0, 0, state.W, state.H);
@@ -735,10 +752,6 @@
   function underlay(g) {
     g.fillStyle = '#050307';
     g.fillRect(0, 0, state.W, state.H);
-    g.globalAlpha = UNDER_ALPHA;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(state.toneCv, 0, 0, state.W, state.H);
-    g.globalAlpha = 1;
   }
 
   /* Draws the letters layer, then adds a little of its own light. */
@@ -1034,9 +1047,7 @@
     }
     r.zoomT = zoomT;
 
-    const fadeT = clamp((r.t - HOLD_MS - ZOOM_MS - PAUSE_MS) / FADE_MS, 0, 1);
-    state.photoAlpha = easeInOutCubic(fadeT);
-    if (fadeT >= 1) finishReveal();
+    if (r.t >= HOLD_MS + ZOOM_MS + PAUSE_MS) finishReveal();
   }
 
   function render(now) {
@@ -1131,8 +1142,8 @@
 
   function finishReveal() {
     state.reveal = null;
-    state.photoAlpha = 1;
-    state.showPhoto = true;
+    state.photoAlpha = 0;
+    state.showPhoto = false;
     Object.assign(state.cam, fullView());
     state.sceneDirty = true;
     setPhase('done');
@@ -1140,7 +1151,7 @@
       const el = $(id);
       if (el) el.removeAttribute('inert');
     });
-    if (toggle) toggle.setAttribute('aria-pressed', 'true');
+    if (toggle) toggle.setAttribute('aria-pressed', 'false');
     applyLateFont();
   }
 
