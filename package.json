@@ -1,7 +1,8 @@
 {
   "name": "love-letter-portrait",
+  "version": "1.0.0",
   "private": true,
-  "description": "A portrait written only with \"I love you\" in 52 languages. Move the mouse to colour it. Reel edition. By @arpita_techai",
+  "description": "A full-screen portrait written only with \"I love you\" in 52 languages. Wheel to zoom, move the mouse to colour. By @arpita_techai.",
   "scripts": {
     "start": "npx --yes serve -l 5173 ."
   }
