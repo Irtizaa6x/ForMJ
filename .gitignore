@@ -1,0 +1,28 @@
+
+---
+
+## `.gitignore`
+
+```gitignore
+# dependencies
+node_modules/
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# editor junk
+.vscode/
+.idea/
+*.swp
+*~
+
+# exports / recordings
+*.png
+*.webm
+*.mp4
+
+# logs
+*.log
+npm-debug.log*
