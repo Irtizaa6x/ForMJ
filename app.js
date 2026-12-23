@@ -12,9 +12,9 @@
    • The words drift gently in a few prepared layers. The motion pauses in
      hidden tabs, in the photo view and with "reduce motion" on.
    • Cursor interaction: a circular radius reveals the photograph's colour on
-     the words inside it — closer words get stronger colour, distant words a
-     soft glow. The exact word under the cursor zooms, lifts and brightens.
-     All effects modify the existing words directly (no overlay layer).
+     the words inside it. The direct word under the cursor zooms, lifts and
+     glows on top; nearby words get a softer colour + glow. Effects modify
+     the existing words directly — no duplicate or ghost text layer.
    ========================================================================== */
 
 (function () {
@@ -28,8 +28,8 @@
     fontPx: 11,
     line: 12,
     gap: 5,
-    hover: 40,          // cursor radius in photo pixels (set by the slider)
-    contrast: 1.00,     // 1.00 = the photograph's own tones
+    hover: 40,          // cursor radius in photo pixels (slider-controlled)
+    contrast: 1.00,
     brightness: 1.00,
     font: '"Cormorant Garamond", "Noto Serif", Georgia, serif'
   };
@@ -51,9 +51,11 @@
   const FLOAT_FRAME_MS  = 32;
   const WORD_OVERLAP    = 0.32;
 
-  const HOVER_NEAR_MAX  = 0.7;   // strongest radius colour (non-direct word)
-  const HOVER_ZOOM      = 0.18;  // direct word zoom amount
-  const HOVER_LIFT      = 0.9;   // direct word upward lift, in fontPx
+  const HOVER_NEAR_MAX  = 0.85;  // max strength for nearby (non-direct) words
+  const HOVER_ZOOM      = 0.20;  // direct word zoom
+  const HOVER_LIFT      = 1.1;   // direct word upward lift (× fontPx)
+  const HOVER_GLOW      = 2.6;   // direct word glow radius (× fontPx)
+  const NEAR_GLOW       = 1.6;   // nearby word glow radius (× fontPx)
 
   const SIDE_TEXT_ALPHA_MIN = 0.16;
   const SIDE_TEXT_ALPHA_MAX = 0.32;
@@ -97,316 +99,108 @@
   /* ---- 3. Languages ------------------------------------------------------ */
 
   const LANGUAGES = [
-    'MJ',
-    'MarJan',
-    'MarJan Sarker',
-    'For You My MJ',
-    'I love you MJ',
-    'For You MJ',
-
-    'I love you',
-    'मैं तुमसे प्यार करता हूँ',
-    'मैं तुमसे प्यार करती हूँ',
-    'আমি তোমাকে ভালোবাসি',
-    "Je t'aime",
-    'Te amo',
-    'Ti amo',
-    'Ich liebe dich',
-    '사랑해',
-    '愛してる',
-    'Seni seviyorum',
-    'Eu te amo',
-    'Я тебя люблю',
-    'أحبك',
-    '我爱你',
-    '我愛你',
-    'Ik hou van je',
-    'Jag älskar dig',
-    'Jeg elsker deg',
-    'Jeg elsker dig',
-    'Rakastan sinua',
-    'Kocham cię',
-    'Miluji tě',
-    'Ľúbim ťa',
-    'Szeretlek',
-    'Te iubesc',
-    'Обичам те',
-    "Σ' αγαπώ",
-    'Волим те',
-    'Volim te',
-    'Ljubim te',
-    'Aš tave myliu',
-    'Es tevi mīlu',
-    'Ma armastan sind',
-    'Aku cinta kamu',
-    'Saya sayang awak',
-    'Mahal kita',
-    'Anh yêu em',
-    'ฉันรักเธอ',
-    'Я тебе кохаю',
-    'دوستت دارم',
-    'אני אוהב אותך',
-    'Nakupenda',
-    'Ngiyakuthanda',
-    'Ek is lief vir jou',
-    'Ég elska þig',
-    'Is breá liom thú',
-    "Rwy'n dy garu di",
-    'Tha gaol agam ort',
-    'Maite zaitut',
-    "T'estimo",
-    'Ndiya kuthanda',
-    'Ndinokuda',
-    'Che ahayhu',
-    'Munakuyki',
-    'Aroha au ki a koe',
-    'E aloha au iā ʻoe',
-    "Oku ou 'ofa kiate koe",
-    'Au domoni iko',
-
-    'நான் உன்னை காதலிக்கிறேன்',
-    'నేను నిన్ను ప్రేమిస్తున్నాను',
-    'ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ',
-    'ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു',
-    'मी तुझ्यावर प्रेम करतो',
-    'હું તને પ્રેમ કરું છું',
-    'ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ',
-    'ମୁଁ ତୁମକୁ ଭଲ ପାଏ',
-    'मैं तुमसे प्रेम करता हूँ',
-    'میں تم سے پیار کرتا ہوں',
-    'میں تہاڈے نال پیار کردا ہاں',
-    'मैं तुमसे माया गर्छु',
-    'মই তোমাক ভাল পাওঁ',
-    'मैं तोहरा से प्रेम करै छी',
-    'मैं तोरा से प्यार करथों',
-
-    'Te quiero',
-    "Je t'adore",
-    'Ti voglio bene',
-    'Ich hab dich lieb',
-    'Ik zie je graag',
-    'Jag älskar dig så',
-    'Rakastan sinua niin',
-    'Kocham cię bardzo',
-    'Miluji tě moc',
-    'Ľúbim ťa veľmi',
-    'Szeretlek téged',
-    'Te iubesc mult',
-    'Обичам те много',
-    "Σ' αγαπώ πολύ",
-    'Волим те пуно',
-    'Volim te jako',
-    'Ljubim te močno',
-    'Aš myliu tave',
-    'Es mīlu tevi',
-    'Ma armastan sind väga',
-    'Я тебе кохаю дуже',
-    'Я люблю тебя',
-    "T'estimo molt",
-    'Maite zaitut asko',
-    'Volim te iz svega srca',
-    'Ľúbim ťa celým srdcom',
-
-    '사랑해요',
-    '好きだよ',
-    '我钟意你',
-    '我真的很愛你',
-    '我爱你很多',
-    'Em yêu anh',
-    'ผมรักคุณ',
-    'ฉันรักเธอมาก',
-    'Aku sayang kamu',
-    'Saya cinta awak',
-    'Iniibig kita',
-    'Mahal na mahal kita',
-    'Seni çok seviyorum',
-    'Anh thương em',
-
-    'Nakupenda sana',
-    'Ndinokupenda',
-    'Nakukithanda',
-    'Ngiyakuthanda kakhulu',
-    'Ndiya kuthanda kakhulu',
-    'Ek is baie lief vir jou',
-    'Ndinokuda zvikuru',
-    'Nakupenda wewe',
-
-    'Aloha nui au iā ʻoe',
-    'Aroha nui au ki a koe',
-    "Oku ou 'ofa lahi atu",
-    'Au domoni iko sara',
-    'Che ahayhuete',
-    'Munakuyki sinchita',
-    'Bha mi gad thoirt',
-    'Kuv hlub koj',
-    'Kuv nyiam koj',
-
-    'Ik hou van jou',
-    'Ich liebe Sie',
-    'Je vous aime',
-    'Te amo mucho',
-    'Ti amo tanto',
-    'Eu adoro-te',
-    'Я цябе кахаю',
-    'Мен сені жақсы көремін',
-    'Мен сени сүйөм',
-    'Ман туяа хайртай',
-    'Би чамайг хайртай',
-    'Men seni sewýärin',
-    'Men sizni sevaman',
-    'Ман туро дӯст медорам',
-    'Ես քեզ սիրում եմ',
-    'მე შენ მიყვარხარ',
-    'Mən səni sevirəm',
-
-    'Naan unnai kadhalikiren',
-    'Nenu ninnu premistunnanu',
-    'Naanu ninna preetisuttene',
-    'Njan ninne snehikkunnu',
-    'Mi tujhyavar prem karto',
-    'Hu tane prem karu chhu',
-    'Main tainu pyar karda haan',
-    'Mun tumaku bhala pae',
-    'Main tumse pyar karta hoon',
-    'Ami tomake bhalobashi',
-    'Main tum se pyar karta hoon',
-    'Dooset daram',
-    'Ani ohev otach',
-    'Ana uhibbuka',
-    'Wo ai ni',
-    'Ai shiteru',
-    'Saranghae',
-    'Chan rak khun',
-    'Anh yeu em',
-
-    'Tiyânîza',
-    'Te quiero mucho',
-    "Je t'aime fort",
-    'Ti amo assai',
-    'Ich liebe dich sehr',
-    'Eu te amo muito',
-    'Я очень тебя люблю',
-    'أحبك جدا',
-    '我非常爱你',
-    '정말 사랑해',
-    '本当に愛してる',
-    'मैं तुमसे बहुत प्यार करता हूँ',
-    'আমি তোমাকে খুব ভালোবাসি',
-    'Ik hou heel veel van je',
-    'Jag älskar dig mycket',
-    'Jeg elsker deg veldig',
-    'Rakastan sinua paljon',
-    'Kocham cię bardzo mocno',
-    'Miluji tě velmi',
-    'Nagyon szeretlek',
-    'Te iubesc foarte mult',
-    'Обичам те много силно',
-    "Σ' αγαπώ πάρα πολύ",
-    'Volim te svim srcem',
-    'Ljubim te z vsem srcem',
-    'Aš tave myliu visa širdimi',
-    'Es tevi mīlu no visas sirds',
-    'Ma armastan sind kogu südamest',
-    'Aku cinta kamu sepenuh hati',
-    'Saya sayang awak sepenuh hati',
-    'Mahal kita buong puso',
-    'Anh yêu em hết lòng',
-    'ฉันรักเธอสุดหัวใจ',
-    'Nakupenda kwa moyo wote',
-    'Ngiyakuthanda ngayo yonke inhliziyo',
-    'Ndiya kuthanda ngentliziyo yam yonke',
-    'Ek is lief vir jou met my hele hart',
-    'Ég elska þig af öllu hjarta',
-    'Is breá liom thú ó mo chroí',
-    "Rwy'n dy garu di o'm calon",
-    'Tha gaol agam ort bho mo chridhe',
-    'Kuv hlub koj tag nrho',
-    'Che ahayhu ningo',
-    'Munakuyki sonqoymanta',
-    'Aroha au ki a koe nui',
-    'Aloha au iā ʻoe me kuʻu puʻuwai',
-    "Oku ou 'ofa kiate koe mei hoku loto",
-    'Au domoni iko mai na yaloqu',
-    'Iniibig kita ng buong puso',
-    "T'estimo amb tot el cor",
-    'Maite zaitut bihotz guztiz',
-    'Te amo con todo mi corazón',
-    "Je t'aime de tout mon cœur",
-    'Ti amo con tutto il cuore',
-    'Ich liebe dich von ganzem Herzen',
-    'Eu te amo de todo coração',
-    'Я люблю тебя всем сердцем',
-    'أحبك من كل قلبي',
-    '我全心全意爱你',
-    '사랑해 내 마음 다해',
-    '愛してる 心から',
-    'Seni canımdan çok seviyorum',
-    'मैं तुम्हें दिल से चाहता हूँ',
-    'আমি তোমাকে মন থেকে ভালোবাসি',
-    'Ik hou van je met heel mijn hart',
-    'Jag älskar dig av hela mitt hjärta',
-    'Jeg elsker deg av hele mitt hjerte',
-    'Rakastan sinua koko sydämestäni',
-    'Kocham cię całym sercem',
-    'Miluji tě celým srdcem',
-    'Szeretlek teljes szívemből',
-    'Te iubesc din toată inima',
-    'Обичам те с цялото си сърце',
-    "Σ' αγαπώ μ' όλη μου την καρδιά",
-    'Volim te iz svega srca',
-    'Ľúbim ťa celým srdcom',
-    'Te amo con toda mi alma',
-    "Je t'aime de toute mon âme",
-    "Ti amo con tutta l'anima",
-    'Ich liebe dich mit ganzer Seele',
-    'Eu te amo com toda a minha alma',
-    'Я люблю тебя всей душой',
-    'أحبك بكل روحي',
-    '사랑해 온 마음을 다해',
-    '愛してる 全身全霊で',
-    'Seni bütün ruhumla seviyorum',
-    'मैं तुमसे पूरी आत्मा से प्यार करता हूँ',
-    'আমি তোমাকে পুরো আত্মা দিয়ে ভালোবাসি',
-    'Ik hou van je met heel mijn ziel',
-    'Jag älskar dig av hela min själ',
-    'Jeg elsker deg av hele min sjel',
-    'Rakastan sinua koko sielustani',
-    'Kocham cię całą duszą',
-    'Miluji tě celou duší',
-    'Szeretlek teljes lelkemből',
-    'Te iubesc din tot sufletul',
-    'Обичам те с цялата си душа',
-    "Σ' αγαπώ μ' όλη μου την ψυχή",
-    'Volim te svom dušom',
-    'Ljubim te z vso dušo',
-    'Aš tave myliu visa siela',
-    'Es tevi mīlu ar visu savu dvēseli',
-    'Ma armastan sind kogu hingest',
-    'Aku cinta kamu dengan segenap jiwa',
-    'Saya sayang awak dengan segenap jiwa',
-    'Mahal kita ng buong kaluluwa',
-    'Anh yêu em bằng cả linh hồn',
-    'ฉันรักเธอด้วยทั้งหัวใจและวิญญาณ',
-    'Nakupenda kwa roho yangu yote',
-    'Ngiyakuthanda ngawo wonke umphefumulo wami',
-    'Ndiya kuthanda ngawo wonke umphefumlo wam',
-    'Ek is lief vir jou met my hele siel',
-    'Ég elska þig af allri sálu minni',
-    "Is breá liom thú le m'anam ar fad",
-    "Rwy'n dy garu di agus fy enaid i gyd",
-    "Tha gaol agam ort le m'anam gu lèir",
-    'Kuv hlub koj tag nrho kuv tus ntsuj plig',
-    "Che ahayhu che py'a",
-    'Munakuyki tukuy almaymanta',
-    'Aroha au ki a koe i tōku wairua katoa',
+    'MJ', 'MarJan', 'MarJan Sarker', 'For You My MJ', 'I love you MJ', 'For You MJ',
+    'I love you', 'मैं तुमसे प्यार करता हूँ', 'मैं तुमसे प्यार करती हूँ',
+    'আমি তোমাকে ভালোবাসি', "Je t'aime", 'Te amo', 'Ti amo', 'Ich liebe dich',
+    '사랑해', '愛してる', 'Seni seviyorum', 'Eu te amo', 'Я тебя люблю', 'أحبك',
+    '我爱你', '我愛你', 'Ik hou van je', 'Jag älskar dig', 'Jeg elsker deg',
+    'Jeg elsker dig', 'Rakastan sinua', 'Kocham cię', 'Miluji tě', 'Ľúbim ťa',
+    'Szeretlek', 'Te iubesc', 'Обичам те', "Σ' αγαπώ", 'Волим те', 'Volim te',
+    'Ljubim te', 'Aš tave myliu', 'Es tevi mīlu', 'Ma armastan sind',
+    'Aku cinta kamu', 'Saya sayang awak', 'Mahal kita', 'Anh yêu em', 'ฉันรักเธอ',
+    'Я тебе кохаю', 'دوستت دارم', 'אני אוהב אותך', 'Nakupenda', 'Ngiyakuthanda',
+    'Ek is lief vir jou', 'Ég elska þig', 'Is breá liom thú', "Rwy'n dy garu di",
+    'Tha gaol agam ort', 'Maite zaitut', "T'estimo", 'Ndiya kuthanda', 'Ndinokuda',
+    'Che ahayhu', 'Munakuyki', 'Aroha au ki a koe', 'E aloha au iā ʻoe',
+    "Oku ou 'ofa kiate koe", 'Au domoni iko',
+    'நான் உன்னை காதலிக்கிறேன்', 'నేను నిన్ను ప్రేమిస్తున్నాను',
+    'ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ', 'ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു',
+    'मी तुझ्यावर प्रेम करतो', 'હું તને પ્રેમ કરું છું', 'ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ',
+    'ମୁଁ ତୁମକୁ ଭଲ ପାଏ', 'मैं तुमसे प्रेम करता हूँ', 'میں تم سے پیار کرتا ہوں',
+    'میں تہاڈے نال پیار کردا ہاں', 'मैं तुमसे माया गर्छु', 'মই তোমাক ভাল পাওঁ',
+    'मैं तोहरा से प्रेम करै छी', 'मैं तोरा से प्यार करथों',
+    'Te quiero', "Je t'adore", 'Ti voglio bene', 'Ich hab dich lieb',
+    'Ik zie je graag', 'Jag älskar dig så', 'Rakastan sinua niin',
+    'Kocham cię bardzo', 'Miluji tě moc', 'Ľúbim ťa veľmi', 'Szeretlek téged',
+    'Te iubesc mult', 'Обичам те много', "Σ' αγαπώ πολύ", 'Волим те пуно',
+    'Volim te jako', 'Ljubim te močno', 'Aš myliu tave', 'Es mīlu tevi',
+    'Ma armastan sind väga', 'Я тебе кохаю дуже', 'Я люблю тебя', "T'estimo molt",
+    'Maite zaitut asko', 'Volim te iz svega srca', 'Ľúbim ťa celým srdcom',
+    '사랑해요', '好きだよ', '我钟意你', '我真的很愛你', '我爱你很多', 'Em yêu anh',
+    'ผมรักคุณ', 'ฉันรักเธอมาก', 'Aku sayang kamu', 'Saya cinta awak',
+    'Iniibig kita', 'Mahal na mahal kita', 'Seni çok seviyorum', 'Anh thương em',
+    'Nakupenda sana', 'Ndinokupenda', 'Nakukithanda', 'Ngiyakuthanda kakhulu',
+    'Ndiya kuthanda kakhulu', 'Ek is baie lief vir jou', 'Ndinokuda zvikuru',
+    'Nakupenda wewe', 'Aloha nui au iā ʻoe', 'Aroha nui au ki a koe',
+    "Oku ou 'ofa lahi atu", 'Au domoni iko sara', 'Che ahayhuete',
+    'Munakuyki sinchita', 'Bha mi gad thoirt', 'Kuv hlub koj', 'Kuv nyiam koj',
+    'Ik hou van jou', 'Ich liebe Sie', 'Je vous aime', 'Te amo mucho',
+    'Ti amo tanto', 'Eu adoro-te', 'Я цябе кахаю', 'Мен сені жақсы көремін',
+    'Мен сени сүйөм', 'Ман туяа хайртай', 'Би чамайг хайртай', 'Men seni sewýärin',
+    'Men sizni sevaman', 'Ман туро дӯст медорам', 'Ես քեզ սիրում եմ',
+    'მე შენ მიყვარხარ', 'Mən səni sevirəm',
+    'Naan unnai kadhalikiren', 'Nenu ninnu premistunnanu', 'Naanu ninna preetisuttene',
+    'Njan ninne snehikkunnu', 'Mi tujhyavar prem karto', 'Hu tane prem karu chhu',
+    'Main tainu pyar karda haan', 'Mun tumaku bhala pae', 'Main tumse pyar karta hoon',
+    'Ami tomake bhalobashi', 'Main tum se pyar karta hoon', 'Dooset daram',
+    'Ani ohev otach', 'Ana uhibbuka', 'Wo ai ni', 'Ai shiteru', 'Saranghae',
+    'Chan rak khun', 'Anh yeu em',
+    'Tiyânîza', 'Te quiero mucho', "Je t'aime fort", 'Ti amo assai',
+    'Ich liebe dich sehr', 'Eu te amo muito', 'Я очень тебя люблю', 'أحبك جدا',
+    '我非常爱你', '정말 사랑해', '本当に愛してる', 'मैं तुमसे बहुत प्यार करता हूँ',
+    'আমি তোমাকে খুব ভালোবাসি', 'Ik hou heel veel van je', 'Jag älskar dig mycket',
+    'Jeg elsker deg veldig', 'Rakastan sinua paljon', 'Kocham cię bardzo mocno',
+    'Miluji tě velmi', 'Nagyon szeretlek', 'Te iubesc foarte mult',
+    'Обичам те много силно', "Σ' αγαπώ πάρα πολύ", 'Volim te svim srcem',
+    'Ljubim te z vsem srcem', 'Aš tave myliu visa širdimi',
+    'Es tevi mīlu no visas sirds', 'Ma armastan sind kogu südamest',
+    'Aku cinta kamu sepenuh hati', 'Saya sayang awak sepenuh hati',
+    'Mahal kita buong puso', 'Anh yêu em hết lòng', 'ฉันรักเธอสุดหัวใจ',
+    'Nakupenda kwa moyo wote', 'Ngiyakuthanda ngayo yonke inhliziyo',
+    'Ndiya kuthanda ngentliziyo yam yonke', 'Ek is lief vir jou met my hele hart',
+    'Ég elska þig af öllu hjarta', 'Is breá liom thú ó mo chroí',
+    "Rwy'n dy garu di o'm calon", 'Tha gaol agam ort bho mo chridhe',
+    'Kuv hlub koj tag nrho', 'Che ahayhu ningo', 'Munakuyki sonqoymanta',
+    'Aroha au ki a koe nui', 'Aloha au iā ʻoe me kuʻu puʻuwai',
+    "Oku ou 'ofa kiate koe mei hoku loto", 'Au domoni iko mai na yaloqu',
+    'Iniibig kita ng buong puso', "T'estimo amb tot el cor",
+    'Maite zaitut bihotz guztiz', 'Te amo con todo mi corazón',
+    "Je t'aime de tout mon cœur", 'Ti amo con tutto il cuore',
+    'Ich liebe dich von ganzem Herzen', 'Eu te amo de todo coração',
+    'Я люблю тебя всем сердцем', 'أحبك من كل قلبي', '我全心全意爱你',
+    '사랑해 내 마음 다해', '愛してる 心から', 'Seni canımdan çok seviyorum',
+    'मैं तुम्हें दिल से चाहता हूँ', 'আমি তোমাকে মন থেকে ভালোবাসি',
+    'Ik hou van je met heel mijn hart', 'Jag älskar dig av hela mitt hjärta',
+    'Jeg elsker deg av hele mitt hjerte', 'Rakastan sinua koko sydämestäni',
+    'Kocham cię całym sercem', 'Miluji tě celým srdcem', 'Szeretlek teljes szívemből',
+    'Te iubesc din toată inima', 'Обичам те с цялото си сърце',
+    "Σ' αγαπώ μ' όλη μου την καρδιά", 'Volim te iz svega srca',
+    'Ľúbim ťa celým srdcom', 'Te amo con toda mi alma',
+    "Je t'aime de toute mon âme", "Ti amo con tutta l'anima",
+    'Ich liebe dich mit ganzer Seele', 'Eu te amo com toda a minha alma',
+    'Я люблю тебя всей душой', 'أحبك بكل روحي', '사랑해 온 마음을 다해',
+    '愛してる 全身全霊で', 'Seni bütün ruhumla seviyorum',
+    'मैं तुमसे पूरी आत्मा से प्यार करता हूँ', 'আমি তোমাকে পুরো আত্মা দিয়ে ভালোবাসি',
+    'Ik hou van je met heel mijn ziel', 'Jag älskar dig av hela min själ',
+    'Jeg elsker deg av hele min sjel', 'Rakastan sinua koko sielustani',
+    'Kocham cię całą duszą', 'Miluji tě celou duší', 'Szeretlek teljes lelkemből',
+    'Te iubesc din tot sufletul', 'Обичам те с цялата си душа',
+    "Σ' αγαπώ μ' όλη μου την ψυχή", 'Volim te svom dušom', 'Ljubim te z vso dušo',
+    'Aš tave myliu visa siela', 'Es tevi mīlu ar visu savu dvēseli',
+    'Ma armastan sind kogu hingest', 'Aku cinta kamu dengan segenap jiwa',
+    'Saya sayang awak dengan segenap jiwa', 'Mahal kita ng buong kaluluwa',
+    'Anh yêu em bằng cả linh hồn', 'ฉันรักเธอด้วยทั้งหัวใจและวิญญาณ',
+    'Nakupenda kwa roho yangu yote', 'Ngiyakuthanda ngawo wonke umphefumulo wami',
+    'Ndiya kuthanda ngawo wonke umphefumlo wam', 'Ek is lief vir jou met my hele siel',
+    'Ég elska þig af allri sálu minni', "Is breá liom thú le m'anam ar fad",
+    "Rwy'n dy garu di agus fy enaid i gyd", "Tha gaol agam ort le m'anam gu lèir",
+    'Kuv hlub koj tag nrho kuv tus ntsuj plig', "Che ahayhu che py'a",
+    'Munakuyki tukuy almaymanta', 'Aroha au ki a koe i tōku wairua katoa',
     'Aloha au iā ʻoe me koʻu ʻuhane a pau',
     "Oku ou 'ofa kiate koe aki hoku laumalie kotoa",
-    'Au domoni iko ena yaloqu taucoko',
-    'Iniibig kita nang buong kaluluwa',
-    "T'estimo amb tota l'ànima",
-    'Maite zaitut nire arima guztiarekin',
-    'Volim te svom dušom svojom',
-    'Ľúbim ťa celou svojou dušou'
+    'Au domoni iko ena yaloqu taucoko', 'Iniibig kita nang buong kaluluwa',
+    "T'estimo amb tota l'ànima", 'Maite zaitut nire arima guztiarekin',
+    'Volim te svom dušom svojom', 'Ľúbim ťa celou svojou dušou'
   ];
 
   /* ---- 4. DOM & state ---------------------------------------------------- */
@@ -435,18 +229,11 @@
     photoReady: false,
     focusPoint: null, focusCenter: null, focusWord: null,
     lastMinZoom: 0,
-    reveal: null,
-    tween: null,
-    photoAlpha: 0,
-    fade: null,
-    showPhoto: false,
-    pinch: null,
+    reveal: null, tween: null, photoAlpha: 0, fade: null,
+    showPhoto: false, pinch: null,
     rebuildTimer: 0, badgeTimer: 0,
     usedFallbackFont: false, fontArrived: false,
-    frame: 0,
-    sceneDirty: true,
-
-    /* hover state */
+    frame: 0, sceneDirty: true,
     hoverWords: new Set(),
     hoverLast: 0,
     pointer: { cx: 0, cy: 0, inside: false }
@@ -479,7 +266,7 @@
     return true;
   }
 
-  /* ---- 6. Resource preparation ------------------------------------------- */
+  /* ---- 6. Resource preparation ------------------------------------------ */
 
   function loadImage() {
     return new Promise((resolve, reject) => {
@@ -718,6 +505,7 @@
   function buildGrid() {
     const grid = new Map();
     const half = CFG.line / 2;
+    state.words.forEach((w, i) => { w._i = i; });
     for (const w of state.words) {
       for (let gx = Math.floor(w.x / CELL); gx <= Math.floor((w.x + w.w) / CELL); gx++) {
         for (let gy = Math.floor((w.y - half) / CELL); gy <= Math.floor((w.y + half) / CELL); gy++) {
@@ -731,6 +519,9 @@
     state.grid = grid;
   }
 
+  /* Words returned in the same order used to draw bitmaps: layer first, then
+     original array index. That keeps live-rendered regions pixel-consistent
+     with the bitmap backdrop. */
   function queryRect(x0, y0, x1, y1) {
     const out = [], seen = new Set();
     const half = CFG.line / 2;
@@ -750,6 +541,7 @@
         }
       }
     }
+    out.sort((a, b) => a.layer - b.layer || a._i - b._i);
     return out;
   }
 
@@ -772,14 +564,16 @@
     };
   }
 
-  /* Base white letters, then alpha from the tone map. */
+  /* Base white letters, then alpha from the tone map. Words are drawn in
+     layer order (then array order) so live text matches the bitmaps. */
   function stencil(g, words, t, zoom = 1) {
+    const sorted = words.slice().sort((a, b) => a.layer - b.layer || a._i - b._i);
     textSetup(g);
     g.fillStyle = g.strokeStyle = '#fff';
     g.lineWidth = CFG.fontPx * STROKE_W * Math.min(1, 1.5 / zoom);
     const offsets = [];
     for (let i = 0; i < LAYERS; i++) offsets.push(drift(i, t, zoom));
-    for (const w of words) {
+    for (const w of sorted) {
       const o = offsets[w.layer];
       const max = w.max || 10000;
       g.globalAlpha = o.a;
@@ -793,23 +587,25 @@
     g.globalCompositeOperation = 'source-over';
   }
 
-  /* Hover-aware letters: non-hovered white, radius-hovered coloured,
-     direct-hovered coloured + zoomed + lifted on top. No overlay layer. */
+  /* Hover-aware letters. Same word order as stencil (layer then index).
+     Pass 1: white text (direct word drawn at zoomed/lifted), tone-mapped.
+     Pass 2: nearby hovered words overlaid with their photograph colour + glow.
+     Pass 3: direct word overlaid with colour + glow at zoomed/lifted (on top). */
   function stencilHover(g, words, t, zoom = 1) {
+    const sorted = words.slice().sort((a, b) => a.layer - b.layer || a._i - b._i);
     textSetup(g);
     const baseLineW = CFG.fontPx * STROKE_W * Math.min(1, 1.5 / zoom);
     g.lineWidth = baseLineW;
     const offsets = [];
     for (let i = 0; i < LAYERS; i++) offsets.push(drift(i, t, zoom));
 
-    /* Pass 1: all words white, with direct-word zoom/lift, then tone map. */
+    /* Pass 1: white base */
     g.fillStyle = g.strokeStyle = '#fff';
-    for (const w of words) {
+    for (const w of sorted) {
       const o = offsets[w.layer];
       const max = w.max || 10000;
       const dp = w._direct || 0;
       g.globalAlpha = o.a;
-
       if (dp > 0.005) {
         const s = 1 + HOVER_ZOOM * dp;
         const lift = -CFG.fontPx * HOVER_LIFT * dp;
@@ -817,7 +613,7 @@
         g.translate(w.x + o.x + w.w / 2, w.y + o.y + lift);
         g.scale(s, s);
         g.fillText(w.text, -w.w / 2, 0, max);
-        g.lineWidth = baseLineW * (1 + 0.6 * dp);
+        g.lineWidth = baseLineW * (1 + 0.7 * dp);
         g.strokeText(w.text, -w.w / 2, 0, max);
         g.restore();
         g.lineWidth = baseLineW;
@@ -833,8 +629,8 @@
     g.drawImage(state.toneCv, 0, 0, state.W, state.H);
     g.globalCompositeOperation = 'source-over';
 
-    /* Pass 2: radius-hovered non-direct words, colour overlaid on white. */
-    for (const w of words) {
+    /* Pass 2: nearby coloured words with soft glow */
+    for (const w of sorted) {
       const p = w._hover || 0;
       const dp = w._direct || 0;
       if (p <= 0.005 || dp > 0.005) continue;
@@ -844,24 +640,39 @@
       const r  = Math.round(255 + (col[0] - 255) * p);
       const gr = Math.round(255 + (col[1] - 255) * p);
       const b  = Math.round(255 + (col[2] - 255) * p);
+
       g.fillStyle = g.strokeStyle = `rgb(${r},${gr},${b})`;
-      g.globalAlpha = Math.min(1, p * 1.2);
+      g.globalAlpha = Math.min(1, p * 1.15);
+
+      /* glow */
+      g.shadowColor = `rgba(${col[0]},${col[1]},${col[2]},${Math.min(1, p * 0.85)})`;
+      g.shadowBlur = CFG.fontPx * NEAR_GLOW * p;
+      g.shadowOffsetX = 0;
+      g.shadowOffsetY = 0;
+
       g.fillText(w.text, w.x + o.x, w.y + o.y, max);
       g.strokeText(w.text, w.x + o.x, w.y + o.y, max);
     }
+    g.shadowBlur = 0;
+    g.shadowColor = 'transparent';
     g.globalAlpha = 1;
 
-    /* Pass 3: direct word, colour at zoomed/lifted position, on top. */
-    for (const w of words) {
+    /* Pass 3: direct word, coloured + glow, on top */
+    for (const w of sorted) {
       const dp = w._direct || 0;
       if (dp <= 0.005) continue;
       const o = offsets[w.layer];
       const max = w.max || 10000;
       const col = w._col || INK;
-      const r  = Math.min(255, Math.round(col[0] * 1.08 + 15));
-      const gr = Math.min(255, Math.round(col[1] * 1.08 + 15));
-      const b  = Math.min(255, Math.round(col[2] * 1.08 + 15));
+      const r  = Math.min(255, Math.round(col[0] * 1.10 + 18));
+      const gr = Math.min(255, Math.round(col[1] * 1.10 + 18));
+      const b  = Math.min(255, Math.round(col[2] * 1.10 + 18));
+
       g.fillStyle = g.strokeStyle = `rgb(${r},${gr},${b})`;
+      g.shadowColor = `rgba(${r},${gr},${b},0.95)`;
+      g.shadowBlur = CFG.fontPx * HOVER_GLOW * dp;
+      g.shadowOffsetX = 0;
+      g.shadowOffsetY = 0;
 
       const s = 1 + HOVER_ZOOM * dp;
       const lift = -CFG.fontPx * HOVER_LIFT * dp;
@@ -871,11 +682,13 @@
       g.scale(s, s);
       g.globalAlpha = Math.min(1, dp * 1.2);
       g.fillText(w.text, -w.w / 2, 0, max);
-      g.lineWidth = baseLineW * (1 + 0.6 * dp);
+      g.lineWidth = baseLineW * (1 + 0.7 * dp);
       g.strokeText(w.text, -w.w / 2, 0, max);
       g.restore();
       g.lineWidth = baseLineW;
     }
+    g.shadowBlur = 0;
+    g.shadowColor = 'transparent';
     g.globalAlpha = 1;
   }
 
@@ -955,7 +768,7 @@
     }
   }
 
-  /* ---- 11. Camera -------------------------------------------------------- */
+  /* ---- 11. Camera ------------------------------------------------------- */
 
   const minZoom = () => Math.min(cv.width / state.W, cv.height / state.H);
   const maxZoom = () => minZoom() * MAX_ZOOM_MULT;
@@ -1084,16 +897,16 @@
     }
   }
 
-  /* Redraws the hover region as live text (same words, now coloured).
-     The base in that region is cleared first, so there is no ghosting. */
+  /* Redraws only the region containing hovered words as live text with
+     colour + glow. Same words, same order as the backdrop — no overlay
+     layer, no ghosting. */
   function drawHoverRegion(g, cam, vw, vh, t) {
     const set = state.hoverWords;
     if (!set.size) return;
 
     const zoom = cam.z > BITMAP_SCALE * 1.05 ? cam.z : 1;
-    const margin = CFG.fontPx * 2;
+    const margin = CFG.fontPx * 4;
 
-    /* Hover box (world coords) from hovered words' drifted/zoomed extents. */
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
 
     const extend = (w) => {
@@ -1113,15 +926,13 @@
 
     for (const w of set) extend(w);
 
-    /* Words whose base positions are near the box (include their extents). */
-    const driftPad = FLOAT_PX + 4;
+    const driftPad = FLOAT_PX + CFG.line;
     const regionWords = queryRect(bx0 - driftPad, by0 - driftPad,
                                   bx1 + driftPad, by1 + driftPad);
     if (!regionWords.length) return;
 
     for (const w of regionWords) extend(w);
 
-    /* Box to screen coords. */
     const sx0 = (bx0 - cam.x) * cam.z + vw / 2;
     const sy0 = (by0 - cam.y) * cam.z + vh / 2;
     const sx1 = (bx1 - cam.x) * cam.z + vw / 2;
@@ -1135,7 +946,6 @@
     const ch = cy1 - cy0;
     if (cw <= 0 || ch <= 0) return;
 
-    /* Render region words to scratch canvas. */
     if (layerCv.width !== vw || layerCv.height !== vh) {
       layerCv.width = vw;
       layerCv.height = vh;
@@ -1146,7 +956,6 @@
     applyCamera(lg, cam, vw, vh);
     stencilHover(lg, regionWords, t, zoom);
 
-    /* Clear the region on the main canvas and draw the scratch there. */
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.save();
     g.beginPath();
@@ -1180,7 +989,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /* ---- 12b. Hover colour (direct on the words) --------------------------- */
+  /* ---- 12b. Hover colour (direct on the words) -------------------------- */
 
   function sampleColour(w) {
     const { W, H, photoData } = state;
@@ -1210,7 +1019,7 @@
     state.hoverLast = now;
     const set = state.hoverWords;
 
-    const targets = new Map();   // word -> strength (0..1)
+    const targets = new Map();
     let directWord = null;
 
     if (isDone() && state.photoAlpha < 1 &&
@@ -1247,7 +1056,7 @@
 
       directWord = best;
 
-      for (const { w, cx, cy, cdist } of info) {
+      for (const { w, cdist } of info) {
         let strength;
         if (w === best) {
           strength = 1;
@@ -1300,7 +1109,7 @@
     return changed;
   }
 
-  /* ---- 13. Frame scheduling ---------------------------------------------- */
+  /* ---- 13. Frame scheduling --------------------------------------------- */
 
   function invalidate(sceneChanged) {
     if (sceneChanged) state.sceneDirty = true;
@@ -1401,7 +1210,7 @@
     }
   }
 
-  /* ---- 14. Opening sequence ---------------------------------------------- */
+  /* ---- 14. Opening sequence --------------------------------------------- */
 
   function once(el, type, matches, fallbackMs, done) {
     let fired = false;
@@ -1466,7 +1275,7 @@
     invalidate();
   }
 
-  /* ---- 15. Interactions --------------------------------------------------- */
+  /* ---- 15. Interactions -------------------------------------------------- */
 
   function bindInteractions(whenReady) {
     if (envelope) {
@@ -1600,7 +1409,7 @@
     invalidate(true);
   }
 
-  /* ---- 16. Rebuild & Save PNG -------------------------------------------- */
+  /* ---- 16. Rebuild & Save PNG ------------------------------------------- */
 
   function scheduleRebuild() {
     clearTimeout(state.rebuildTimer);
@@ -1645,12 +1454,11 @@
     }, 'image/png');
   }
 
-  /* ---- 17. Background effects -------------------------------------------- */
+  /* ---- 17. Background effects ------------------------------------------- */
 
   function buildEffects() {
     const fx = $('fx');
     if (!fx) return;
-
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
@@ -1685,7 +1493,7 @@
     }
   }
 
-  /* ---- 18. Boot ----------------------------------------------------------- */
+  /* ---- 18. Boot ---------------------------------------------------------- */
 
   function boot() {
     fitCanvas();
