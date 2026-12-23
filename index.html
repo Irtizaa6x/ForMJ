@@ -1,462 +1,111 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#07030b">
-<title>Love letter portrait · Irtizaa6x</title>
-<meta name="description" content="A full-screen portrait written only with “I love you” in 160+ languages. Wheel to zoom, move the mouse to colour it. Made by Irtizaa6x.">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07030b">
+  <meta name="description" content="A full-screen portrait written only with “I love you” in 160+ languages. Wheel to zoom, move the mouse to colour it. Made by Irtizaa6x.">
+  <title>Love letter portrait · Irtizaa6x</title>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
-<style>
-  :root{
-    --bg-deep:#07030b;
-    --bg-mid:#120714;
-    --ink:#f6e6ee;
-    --pink:#ffd6ea;
-    --pink-hot:#ff8fc4;
-    --rose:#c2467c;
-    --edge:#6b3657;
-    --panel:rgba(22,12,18,.92);
-    --panel-edge:#3a1f2e;
-  }
+  <!-- Warm the cache for the portrait so the first paint never waits on a cold fetch -->
+  <link rel="preload" as="image" href="mj.jpg" type="image/jpeg" fetchpriority="high">
 
-  *{ box-sizing:border-box; }
-
-  html, body{
-    margin:0; padding:0;
-    width:100%; height:100%;
-    overflow:hidden;
-    background:var(--bg-deep);
-    color:var(--ink);
-    font-family:Inter, system-ui, -apple-system, Segoe UI, sans-serif;
-    -webkit-user-select:none; user-select:none;
-    -webkit-tap-highlight-color:transparent;
-    touch-action:none;
-  }
-
-  /* ======================================================================
-     ROMANTIC BACKGROUND (subtle, layered, non-distracting)
-     ====================================================================== */
-  #bg{
-    position:fixed;
-    inset:0;
-    z-index:0;
-    pointer-events:none;
-    overflow:hidden;
-    background:
-      radial-gradient(120% 90% at 50% 0%,   #140913 0%, #0a0410 48%, #07030b 100%),
-      radial-gradient(60% 50% at 88% 92%,  rgba(194,70,124,.10) 0%, transparent 60%),
-      radial-gradient(55% 45% at 10% 14%,  rgba(120,40,90,.09) 0%, transparent 60%);
-  }
-
-  /* very slow warm bloom */
-  #bg::before{
-    content:"";
-    position:absolute;
-    left:50%; top:42%;
-    width:115vmax; height:115vmax;
-    transform:translate(-50%,-50%);
-    background:
-      radial-gradient(circle at 50% 50%, rgba(255,120,180,.07) 0%, rgba(194,70,124,.035) 32%, transparent 62%);
-    filter:blur(26px);
-    animation:bloom 30s ease-in-out infinite alternate;
-  }
-  @keyframes bloom{
-    0%   { transform:translate(-50%,-50%) scale(1)    rotate(0deg); opacity:.7; }
-    100% { transform:translate(-50%,-50%) scale(1.1)  rotate(6deg); opacity:.95; }
-  }
-
-  /* fine grain so it never looks flat */
-  #bg::after{
-    content:"";
-    position:absolute; inset:-50%;
-    background-image:url("data:image/svg+xml;utf8,\
-<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'>\
-<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/>\
-<feColorMatrix type='saturate' values='0'/></filter>\
-<rect width='100%' height='100%' filter='url(%23n)' opacity='0.5'/></svg>");
-    opacity:.07;
-    mix-blend-mode:overlay;
-    animation:grain 1.2s steps(4) infinite;
-  }
-  @keyframes grain{
-    0%{ transform:translate(0,0) }
-    25%{ transform:translate(-3%,2%) }
-    50%{ transform:translate(2%,-3%) }
-    75%{ transform:translate(-2%,-2%) }
-    100%{ transform:translate(3%,1%) }
-  }
-
-  /* soft vignette — pulls attention to centre */
-  #vignette{
-    position:fixed;
-    inset:0;
-    z-index:1;
-    pointer-events:none;
-    background:
-      radial-gradient(115% 100% at 50% 50%, transparent 52%, rgba(0,0,0,.62) 100%),
-      linear-gradient(180deg, rgba(0,0,0,.30) 0%, transparent 16%, transparent 80%, rgba(0,0,0,.40) 100%);
-  }
-
-  /* minimal floating hearts + glowing particles */
-  #fx{
-    position:fixed;
-    inset:0;
-    z-index:2;
-    pointer-events:none;
-    overflow:hidden;
-  }
-  .heart{
-    position:absolute;
-    bottom:-30px;
-    color:rgba(255,143,196,.34);
-    font-size:10px;
-    line-height:1;
-    filter:drop-shadow(0 0 5px rgba(255,120,180,.30));
-    animation:rise linear infinite;
-    will-change:transform,opacity;
-  }
-  @keyframes rise{
-    0%   { transform:translateY(0)     scale(.75) rotate(0deg);   opacity:0; }
-    15%  { opacity:.45; }
-    80%  { opacity:.28; }
-    100% { transform:translateY(-112vh) scale(1.05) rotate(22deg); opacity:0; }
-  }
-  .spark{
-    position:absolute;
-    width:3px; height:3px;
-    border-radius:50%;
-    background:rgba(255,214,234,.55);
-    box-shadow:0 0 6px rgba(255,143,196,.45);
-    animation:drift linear infinite;
-    will-change:transform,opacity;
-  }
-  @keyframes drift{
-    0%   { transform:translate3d(0,0,0)      scale(.6); opacity:0; }
-    20%  { opacity:.55; }
-    80%  { opacity:.35; }
-    100% { transform:translate3d(18px,-110vh,0) scale(1.1); opacity:0; }
-  }
-
-  /* ======================================================================
-     CANVAS (transparent → background shows through)
-     ====================================================================== */
-  #stage{
-    position:fixed;
-    inset:0;
-    z-index:3;
-    width:100vw;
-    height:100vh;
-    display:block;
-    background:transparent;
-    cursor:crosshair;
-  }
-
-  /* ======================================================================
-     CONTROLS
-     ====================================================================== */
-  #ui{
-    position:fixed;
-    left:14px; top:14px;
-    display:flex; gap:8px; flex-wrap:wrap; align-items:center;
-    z-index:10;
-  }
-  .btn{
-    appearance:none;
-    background:rgba(36,18,29,.78);
-    backdrop-filter:blur(8px);
-    -webkit-backdrop-filter:blur(8px);
-    color:var(--pink);
-    border:1px solid var(--edge);
-    border-radius:9px;
-    padding:8px 13px;
-    font:500 13px/1 Inter, system-ui, sans-serif;
-    cursor:pointer;
-    transition:background .15s, border-color .15s, transform .1s;
-  }
-  .btn:hover{ background:rgba(52,25,42,.92); border-color:#a35a86; }
-  .btn:active{ transform:scale(.97); }
-  .btn:disabled{ opacity:.35; cursor:default; }
-
-  /* loading / error hint */
-  #hint{
-    position:fixed;
-    inset:0;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    text-align:center;
-    padding:0 24px;
-    font-size:15px;
-    line-height:1.55;
-    color:var(--ink);
-    opacity:.85;
-    pointer-events:none;
-    z-index:5;
-    transition:opacity .4s;
-  }
-  #hint b{ color:var(--pink); }
-  #hint.hidden{ opacity:0; }
-
-  /* zoom badge */
-  #zoomBadge{
-    position:fixed;
-    left:50%; bottom:64px;
-    transform:translateX(-50%);
-    background:rgba(36,18,29,.88);
-    backdrop-filter:blur(8px);
-    -webkit-backdrop-filter:blur(8px);
-    border:1px solid var(--edge);
-    border-radius:99px;
-    padding:5px 14px;
-    font-size:12px;
-    color:var(--pink);
-    font-variant-numeric:tabular-nums;
-    pointer-events:none;
-    opacity:0;
-    transition:opacity .3s;
-    z-index:10;
-  }
-  #zoomBadge.on{ opacity:1; }
-
-  /* ======================================================================
-     FOOTER CREDIT — bottom-right, clickable GitHub link
-     ====================================================================== */
-  #credit{
-    position:fixed;
-    right:14px;
-    bottom:14px;
-    transform:none;
-    display:inline-flex;
-    align-items:center;
-    gap:7px;
-    padding:6px 13px;
-    border-radius:99px;
-    background:rgba(16,8,14,.62);
-    backdrop-filter:blur(8px);
-    -webkit-backdrop-filter:blur(8px);
-    border:1px solid rgba(107,54,87,.55);
-    font-size:12.5px;
-    color:#e8cfdd;
-    text-decoration:none;
-    letter-spacing:.02em;
-    z-index:10;
-    transition:border-color .18s, color .18s, background .18s, transform .12s;
-  }
-  #credit:hover{
-    border-color:var(--pink-hot);
-    color:#fff;
-    background:rgba(36,18,29,.85);
-  }
-  #credit:active{ transform:scale(.97); }
-  #credit svg{
-    width:15px; height:15px;
-    fill:currentColor;
-    flex:0 0 auto;
-  }
-  #credit .sep{ opacity:.45; }
-  #credit .name{ color:var(--pink); font-weight:600; }
-  #credit:hover .name{ color:#fff; }
-
-  /* ======================================================================
-     SETTINGS PANEL
-     ====================================================================== */
-  #panel{
-    position:fixed;
-    right:14px; top:14px;
-    width:252px;
-    max-height:calc(100vh - 28px);
-    overflow:auto;
-    background:var(--panel);
-    backdrop-filter:blur(12px);
-    -webkit-backdrop-filter:blur(12px);
-    border:1px solid var(--panel-edge);
-    border-radius:14px;
-    padding:14px 15px 16px;
-    font-size:12px;
-    z-index:11;
-    display:none;
-    box-shadow:0 24px 60px rgba(0,0,0,.6);
-  }
-  #panel.on{ display:block; }
-
-  #panel h4{
-    margin:0 0 12px;
-    font-size:11px;
-    letter-spacing:.14em;
-    text-transform:uppercase;
-    color:#c48fae;
-    font-weight:600;
-  }
-  #panel hr{
-    border:0;
-    border-top:1px solid #34192a;
-    margin:13px 0 12px;
-  }
-  .row{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:10px;
-    margin-bottom:11px;
-  }
-  .row span{ color:#cbb0be; }
-  .row em{
-    font-style:normal;
-    color:var(--pink);
-    font-variant-numeric:tabular-nums;
-    min-width:44px;
-    text-align:right;
-  }
-  input[type=range]{
-    -webkit-appearance:none;
-    appearance:none;
-    width:118px;
-    height:3px;
-    background:#4a2537;
-    border-radius:3px;
-    outline:none;
-  }
-  input[type=range]::-webkit-slider-thumb{
-    -webkit-appearance:none;
-    width:13px; height:13px;
-    border-radius:50%;
-    background:var(--pink);
-    cursor:pointer;
-  }
-  input[type=range]::-moz-range-thumb{
-    width:13px; height:13px;
-    border:0;
-    border-radius:50%;
-    background:var(--pink);
-    cursor:pointer;
-  }
-  #panel .note{
-    font-size:11px;
-    line-height:1.55;
-    color:#8c6d7c;
-  }
-
-  @media (max-width:520px){
-    #panel{ width:calc(100vw - 28px); left:14px; right:14px; }
-    .btn{ padding:7px 11px; font-size:12px; }
-    #credit{ font-size:11.5px; padding:5px 10px; right:10px; bottom:10px; }
-  }
-
-  @media (prefers-reduced-motion:reduce){
-    #bg::before, #bg::after, .heart, .spark{ animation:none !important; }
-  }
-</style>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- romantic background layers -->
-<div id="bg" aria-hidden="true"></div>
-<div id="vignette" aria-hidden="true"></div>
-<div id="fx" aria-hidden="true"></div>
+  <!-- Decorative background layers (styled and animated by style.css) -->
+  <div id="bg" class="bg" aria-hidden="true"></div>
+  <div id="vignette" class="vignette" aria-hidden="true"></div>
+  <div id="fx" class="fx" aria-hidden="true"></div>
 
-<!-- portrait canvas -->
-<canvas id="stage" aria-label="Portrait written with I love you"></canvas>
+  <!-- Main portrait canvas -->
+  <main class="scene">
+    <canvas
+      id="stage"
+      class="stage"
+      role="img"
+      aria-label="A portrait of a woman rendered entirely out of the words “I love you” in many languages."
+    >
+      Your browser does not support HTML canvas. Please use a modern browser such as Chrome, Edge, Firefox, or Safari.
+    </canvas>
+  </main>
 
-<!-- controls -->
-<div id="ui">
-  <button class="btn" id="reset" type="button">Reset view</button>
-  <button class="btn" id="save" type="button">Save PNG</button>
-  <button class="btn" id="panelBtn" type="button">⚙︎ Detail</button>
-</div>
+  <!-- Controls -->
+  <header id="ui" class="ui" aria-label="Portrait controls">
+    <button class="btn" id="reset" type="button">Reset view</button>
+    <button class="btn" id="save" type="button">Save PNG</button>
+    <button class="btn" id="panelBtn" type="button" aria-controls="panel">⚙︎ Detail</button>
+  </header>
 
-<div id="hint">Loading <b>mj.jpg</b>…</div>
-<div id="zoomBadge" aria-hidden="true"></div>
-
-<!-- footer credit (bottom-right) -->
-<a id="credit" href="https://github.com/Irtizaa6x" target="_blank" rel="noopener noreferrer" aria-label="Made by Irtizaa6x on GitHub">
-  <span>Made by</span>
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.41-5.25 5.69.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
-  </svg>
-  <span class="sep">/</span>
-  <span class="name">Irtizaa6x</span>
-</a>
-
-<!-- settings panel -->
-<aside id="panel" aria-label="Detail settings">
-  <h4>Detail &amp; brush</h4>
-
-  <div class="row">
-    <span>Text size</span>
-    <input id="sFont" type="range" min="4" max="14" step="1">
-    <em id="vFont"></em>
-  </div>
-  <div class="row">
-    <span>Row spacing</span>
-    <input id="sLine" type="range" min="5" max="20" step="1">
-    <em id="vLine"></em>
-  </div>
-  <div class="row">
-    <span>Brush radius</span>
-    <input id="sHover" type="range" min="20" max="320" step="5">
-    <em id="vHover"></em>
-  </div>
-  <div class="row">
-    <span>Contrast</span>
-    <input id="sContrast" type="range" min="0.70" max="1.80" step="0.02">
-    <em id="vContrast"></em>
-  </div>
-  <div class="row">
-    <span>Brightness</span>
-    <input id="sBright" type="range" min="0.70" max="1.50" step="0.02">
-    <em id="vBright"></em>
+  <!-- Loading / error status -->
+  <div id="hint" class="hint" role="status" aria-live="polite">
+    Loading <b>mj.jpg</b>…
   </div>
 
-  <hr>
-  <div class="note">
-    Smaller text = more detail, slightly slower.<br>
-    Wheel = zoom · Move mouse = colour · Double-click = reset.
-  </div>
-</aside>
+  <div id="zoomBadge" class="zoom-badge" aria-hidden="true"></div>
 
-<script src="app.js"></script>
+  <!-- Footer credit -->
+  <a id="credit" class="credit" href="https://github.com/Irtizaa6x" target="_blank" rel="noopener noreferrer" aria-label="Made by Irtizaa6x on GitHub">
+    <span>Made by</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.41-5.25 5.69.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+    </svg>
+    <span class="sep" aria-hidden="true">/</span>
+    <span class="name">Irtizaa6x</span>
+  </a>
 
-<!-- minimal background particle generator -->
-<script>
-(function () {
-  var fx = document.getElementById('fx');
-  if (!fx) return;
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  <!-- Detail settings -->
+  <aside id="panel" class="panel" aria-label="Detail settings">
+    <h4>Detail &amp; brush</h4>
 
-  var HEARTS = 10, SPARKS = 26;
+    <label class="row" for="sFont">
+      <span>Text size</span>
+      <input id="sFont" type="range" min="4" max="14" step="1" value="6">
+      <output id="vFont" for="sFont">6</output>
+    </label>
 
-  function rand(a, b) { return a + Math.random() * (b - a); }
+    <label class="row" for="sLine">
+      <span>Row spacing</span>
+      <input id="sLine" type="range" min="5" max="20" step="1" value="7">
+      <output id="vLine" for="sLine">7</output>
+    </label>
 
-  for (var i = 0; i < HEARTS; i++) {
-    var h = document.createElement('span');
-    h.className = 'heart';
-    h.textContent = '♥';
-    h.style.left = rand(2, 98).toFixed(2) + 'vw';
-    h.style.fontSize = rand(8, 14).toFixed(1) + 'px';
-    h.style.opacity = rand(.18, .38).toFixed(2);
-    h.style.animationDuration = rand(18, 34).toFixed(1) + 's';
-    h.style.animationDelay = (-rand(0, 26)).toFixed(1) + 's';
-    fx.appendChild(h);
-  }
+    <label class="row" for="sHover">
+      <span>Brush radius</span>
+      <input id="sHover" type="range" min="20" max="320" step="5" value="40">
+      <output id="vHover" for="sHover">40</output>
+    </label>
 
-  for (var j = 0; j < SPARKS; j++) {
-    var s = document.createElement('span');
-    s.className = 'spark';
-    s.style.left = rand(0, 100).toFixed(2) + 'vw';
-    s.style.bottom = rand(-20, 10).toFixed(1) + 'vh';
-    s.style.animationDuration = rand(16, 40).toFixed(1) + 's';
-    s.style.animationDelay = (-rand(0, 34)).toFixed(1) + 's';
-    var sz = rand(1.6, 3.4).toFixed(1);
-    s.style.width = sz + 'px';
-    s.style.height = sz + 'px';
-    fx.appendChild(s);
-  }
-})();
-</script>
+    <label class="row" for="sContrast">
+      <span>Contrast</span>
+      <input id="sContrast" type="range" min="0.70" max="1.80" step="0.02" value="1.30">
+      <output id="vContrast" for="sContrast">1.30</output>
+    </label>
+
+    <label class="row" for="sBright">
+      <span>Brightness</span>
+      <input id="sBright" type="range" min="0.70" max="1.50" step="0.02" value="1.02">
+      <output id="vBright" for="sBright">1.02</output>
+    </label>
+
+    <hr>
+
+    <p class="note">
+      Smaller text = more detail, slightly slower.<br>
+      Wheel = zoom · Move mouse = colour · Double-click = reset.
+    </p>
+  </aside>
+
+  <noscript>
+    This portrait is drawn with JavaScript. Please enable JavaScript to view it.
+  </noscript>
+
+  <script src="app.js" defer></script>
 </body>
 </html>
