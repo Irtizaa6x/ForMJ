@@ -626,4 +626,12 @@ bindRange('sBright',   'vBright',   'brightness',v => v.toFixed(2), false);
    ========================================================================== */
 window.addEventListener('resize', () => {
   fitCanvas();
-  if (photoReady) clamp
+  if (photoReady) clampCamera();
+});
+
+fitCanvas();
+fitCamera();
+loadPhoto();
+requestAnimationFrame(loop);
+
+})();
