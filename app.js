@@ -11,10 +11,11 @@
    • Two bitmaps of it are prepared once; close-ups are drawn as live text.
    • The words drift gently in a few prepared layers. The motion pauses in
      hidden tabs, in the photo view and with "reduce motion" on.
-   • Cursor interaction: a circular radius reveals the photograph's colour on
-     the words inside it. The direct word under the cursor zooms, lifts and
-     glows on top; nearby words get a softer colour + glow. Effects modify
-     the existing words directly — no duplicate or ghost text layer.
+   • Cursor interaction: a natural text-based glow. The exact word under the
+     cursor zooms, lifts and is clearly readable above the overlapping text.
+     Nearby words within the cursor radius get a subtle zoom + soft glow in
+     their photograph colour. Nothing but the text itself changes — no circle,
+     no outline, no separate layer.
    ========================================================================== */
 
 (function () {
@@ -51,11 +52,12 @@
   const FLOAT_FRAME_MS  = 32;
   const WORD_OVERLAP    = 0.32;
 
-  const HOVER_NEAR_MAX  = 0.85;  // max strength for nearby (non-direct) words
-  const HOVER_ZOOM      = 0.20;  // direct word zoom
-  const HOVER_LIFT      = 1.1;   // direct word upward lift (× fontPx)
-  const HOVER_GLOW      = 2.6;   // direct word glow radius (× fontPx)
-  const NEAR_GLOW       = 1.6;   // nearby word glow radius (× fontPx)
+  const HOVER_NEAR_MAX  = 0.85;  // max colour strength for nearby words
+  const HOVER_ZOOM      = 0.20;  // direct-word zoom
+  const HOVER_LIFT      = 1.1;   // direct-word upward lift (× fontPx)
+  const NEAR_ZOOM       = 0.08;  // nearby-word zoom (subtle)
+  const HOVER_GLOW      = 2.6;   // direct-word glow radius (× fontPx)
+  const NEAR_GLOW       = 1.6;   // nearby-word glow radius (× fontPx)
 
   const SIDE_TEXT_ALPHA_MIN = 0.16;
   const SIDE_TEXT_ALPHA_MAX = 0.32;
@@ -519,9 +521,7 @@
     state.grid = grid;
   }
 
-  /* Words returned in the same order used to draw bitmaps: layer first, then
-     original array index. That keeps live-rendered regions pixel-consistent
-     with the bitmap backdrop. */
+  /* Results sorted by layer then original index to match the bitmap order. */
   function queryRect(x0, y0, x1, y1) {
     const out = [], seen = new Set();
     const half = CFG.line / 2;
@@ -564,8 +564,7 @@
     };
   }
 
-  /* Base white letters, then alpha from the tone map. Words are drawn in
-     layer order (then array order) so live text matches the bitmaps. */
+  /* Base white letters, then alpha from the tone map. */
   function stencil(g, words, t, zoom = 1) {
     const sorted = words.slice().sort((a, b) => a.layer - b.layer || a._i - b._i);
     textSetup(g);
@@ -587,10 +586,14 @@
     g.globalCompositeOperation = 'source-over';
   }
 
-  /* Hover-aware letters. Same word order as stencil (layer then index).
-     Pass 1: white text (direct word drawn at zoomed/lifted), tone-mapped.
-     Pass 2: nearby hovered words overlaid with their photograph colour + glow.
-     Pass 3: direct word overlaid with colour + glow at zoomed/lifted (on top). */
+  /* Hover-aware letters. Same word order as stencil (layer then index), so
+     the hovered region lines up pixel-for-pixel with the bitmap backdrop.
+
+     Pass 1 — white base. Direct word zoomed & lifted; nearby words subtly
+              zoomed. Then destination-in with the tone map.
+     Pass 2 — nearby words overlaid with their photograph colour + glow,
+              at the same near-zoomed position as pass 1.
+     Pass 3 — direct word overlaid with colour + strong glow, on top. */
   function stencilHover(g, words, t, zoom = 1) {
     const sorted = words.slice().sort((a, b) => a.layer - b.layer || a._i - b._i);
     textSetup(g);
@@ -599,16 +602,19 @@
     const offsets = [];
     for (let i = 0; i < LAYERS; i++) offsets.push(drift(i, t, zoom));
 
-    /* Pass 1: white base */
+    /* Pass 1: white base (direct & nearby zoomed so pass 2/3 align) */
     g.fillStyle = g.strokeStyle = '#fff';
     for (const w of sorted) {
       const o = offsets[w.layer];
       const max = w.max || 10000;
       const dp = w._direct || 0;
+      const hp = w._hover || 0;
       g.globalAlpha = o.a;
-      if (dp > 0.005) {
-        const s = 1 + HOVER_ZOOM * dp;
-        const lift = -CFG.fontPx * HOVER_LIFT * dp;
+
+      const s = 1 + HOVER_ZOOM * dp + NEAR_ZOOM * (dp > 0.005 ? 0 : hp);
+      const lift = -CFG.fontPx * HOVER_LIFT * dp;
+
+      if (s > 1.001 || lift !== 0) {
         g.save();
         g.translate(w.x + o.x + w.w / 2, w.y + o.y + lift);
         g.scale(s, s);
@@ -629,35 +635,47 @@
     g.drawImage(state.toneCv, 0, 0, state.W, state.H);
     g.globalCompositeOperation = 'source-over';
 
-    /* Pass 2: nearby coloured words with soft glow */
+    /* Pass 2: nearby coloured words, glow + near zoom */
     for (const w of sorted) {
-      const p = w._hover || 0;
+      const hp = w._hover || 0;
       const dp = w._direct || 0;
-      if (p <= 0.005 || dp > 0.005) continue;
+      if (hp <= 0.005 || dp > 0.005) continue;
       const o = offsets[w.layer];
       const max = w.max || 10000;
       const col = w._col || INK;
-      const r  = Math.round(255 + (col[0] - 255) * p);
-      const gr = Math.round(255 + (col[1] - 255) * p);
-      const b  = Math.round(255 + (col[2] - 255) * p);
+
+      /* Colour blended from white at hp=0 to full photo colour at hp=1 */
+      const r  = Math.round(255 + (col[0] - 255) * hp);
+      const gr = Math.round(255 + (col[1] - 255) * hp);
+      const b  = Math.round(255 + (col[2] - 255) * hp);
 
       g.fillStyle = g.strokeStyle = `rgb(${r},${gr},${b})`;
-      g.globalAlpha = Math.min(1, p * 1.15);
+      g.globalAlpha = Math.min(1, hp * 1.15);
 
-      /* glow */
-      g.shadowColor = `rgba(${col[0]},${col[1]},${col[2]},${Math.min(1, p * 0.85)})`;
-      g.shadowBlur = CFG.fontPx * NEAR_GLOW * p;
+      /* Soft glow directly on the text itself */
+      g.shadowColor = `rgba(${col[0]},${col[1]},${col[2]},${Math.min(1, hp * 0.85)})`;
+      g.shadowBlur = CFG.fontPx * NEAR_GLOW * hp;
       g.shadowOffsetX = 0;
       g.shadowOffsetY = 0;
 
-      g.fillText(w.text, w.x + o.x, w.y + o.y, max);
-      g.strokeText(w.text, w.x + o.x, w.y + o.y, max);
+      const s = 1 + NEAR_ZOOM * hp;
+      if (s > 1.001) {
+        g.save();
+        g.translate(w.x + o.x + w.w / 2, w.y + o.y);
+        g.scale(s, s);
+        g.fillText(w.text, -w.w / 2, 0, max);
+        g.strokeText(w.text, -w.w / 2, 0, max);
+        g.restore();
+      } else {
+        g.fillText(w.text, w.x + o.x, w.y + o.y, max);
+        g.strokeText(w.text, w.x + o.x, w.y + o.y, max);
+      }
     }
     g.shadowBlur = 0;
     g.shadowColor = 'transparent';
     g.globalAlpha = 1;
 
-    /* Pass 3: direct word, coloured + glow, on top */
+    /* Pass 3: direct word — colour + strong glow + lift + zoom, on top */
     for (const w of sorted) {
       const dp = w._direct || 0;
       if (dp <= 0.005) continue;
@@ -897,9 +915,11 @@
     }
   }
 
-  /* Redraws only the region containing hovered words as live text with
-     colour + glow. Same words, same order as the backdrop — no overlay
-     layer, no ghosting. */
+  /* Redraws only the hovered words' region as live text with colour + glow.
+     Same words, same order as the backdrop → no overlay, no ghosting, no
+     visible boundary. The clear rect is built strictly from hovered words'
+     extents (including their zoom + lift), so non-hovered words straddling
+     the boundary are redrawn identically (white) and stay continuous. */
   function drawHoverRegion(g, cam, vw, vh, t) {
     const set = state.hoverWords;
     if (!set.size) return;
@@ -909,10 +929,12 @@
 
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
 
+    /* Extent of a word including near-zoom / direct-zoom / lift */
     const extend = (w) => {
       const o = drift(w.layer, t, zoom);
       const dp = w._direct || 0;
-      const s = 1 + HOVER_ZOOM * dp;
+      const hp = w._hover || 0;
+      const s = 1 + HOVER_ZOOM * dp + NEAR_ZOOM * (dp > 0.005 ? 0 : hp);
       const lift = -CFG.fontPx * HOVER_LIFT * dp;
       const cx = w.x + o.x + w.w / 2;
       const cy = w.y + o.y + lift;
@@ -924,15 +946,18 @@
       by1 = Math.max(by1, cy + hh);
     };
 
+    /* Box = union of hovered words' full extents (+ margin) */
     for (const w of set) extend(w);
+    if (!isFinite(bx0)) return;
 
-    const driftPad = FLOAT_PX + CFG.line;
-    const regionWords = queryRect(bx0 - driftPad, by0 - driftPad,
-                                  bx1 + driftPad, by1 + driftPad);
+    /* Any word whose drifted extent can overlap the box must be redrawn.
+       drift ≤ FLOAT_PX, so querying base positions with pad = FLOAT_PX
+       captures every such word. */
+    const pad = FLOAT_PX + 0.5;
+    const regionWords = queryRect(bx0 - pad, by0 - pad, bx1 + pad, by1 + pad);
     if (!regionWords.length) return;
 
-    for (const w of regionWords) extend(w);
-
+    /* Screen rect (clamped to canvas) */
     const sx0 = (bx0 - cam.x) * cam.z + vw / 2;
     const sy0 = (by0 - cam.y) * cam.z + vh / 2;
     const sx1 = (bx1 - cam.x) * cam.z + vw / 2;
@@ -946,6 +971,7 @@
     const ch = cy1 - cy0;
     if (cw <= 0 || ch <= 0) return;
 
+    /* Render regionWords fresh with hover effects into the scratch canvas */
     if (layerCv.width !== vw || layerCv.height !== vh) {
       layerCv.width = vw;
       layerCv.height = vh;
@@ -956,6 +982,9 @@
     applyCamera(lg, cam, vw, vh);
     stencilHover(lg, regionWords, t, zoom);
 
+    /* Clear the region on the main canvas and composite the fresh render.
+       Because regionWords covers every word whose pixels live in this rect,
+       the clear never exposes a hole. */
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.save();
     g.beginPath();
