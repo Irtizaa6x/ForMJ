@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#07030b">
 <title>Love letter portrait · Irtizaa6x</title>
-<meta name="description" content="A full-screen portrait written only with “I love you” in 100+ languages. Wheel to zoom, move the mouse to colour it. Made by Irtizaa6x.">
+<meta name="description" content="A full-screen portrait written only with “I love you” in 160+ languages. Wheel to zoom, move the mouse to colour it. Made by Irtizaa6x.">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,7 +39,7 @@
   }
 
   /* ======================================================================
-     ROMANTIC BACKGROUND LAYER (sits behind the canvas)
+     ROMANTIC BACKGROUND (subtle, layered, non-distracting)
      ====================================================================== */
   #bg{
     position:fixed;
@@ -48,29 +48,29 @@
     pointer-events:none;
     overflow:hidden;
     background:
-      radial-gradient(120% 90% at 50% 0%,   #1a0a18 0%, #0c0410 45%, #07030b 100%),
-      radial-gradient(70% 60% at 85% 90%,  rgba(194,70,124,.16) 0%, transparent 60%),
-      radial-gradient(60% 50% at 12% 18%,  rgba(120,40,90,.14) 0%, transparent 60%);
+      radial-gradient(120% 90% at 50% 0%,   #140913 0%, #0a0410 48%, #07030b 100%),
+      radial-gradient(60% 50% at 88% 92%,  rgba(194,70,124,.10) 0%, transparent 60%),
+      radial-gradient(55% 45% at 10% 14%,  rgba(120,40,90,.09) 0%, transparent 60%);
   }
 
-  /* slow drifting warm bloom */
+  /* very slow warm bloom */
   #bg::before{
     content:"";
     position:absolute;
-    left:50%; top:38%;
-    width:120vmax; height:120vmax;
+    left:50%; top:42%;
+    width:115vmax; height:115vmax;
     transform:translate(-50%,-50%);
     background:
-      radial-gradient(circle at 50% 50%, rgba(255,120,180,.10) 0%, rgba(194,70,124,.05) 30%, transparent 62%);
-    filter:blur(20px);
-    animation:bloom 26s ease-in-out infinite alternate;
+      radial-gradient(circle at 50% 50%, rgba(255,120,180,.07) 0%, rgba(194,70,124,.035) 32%, transparent 62%);
+    filter:blur(26px);
+    animation:bloom 30s ease-in-out infinite alternate;
   }
   @keyframes bloom{
-    0%   { transform:translate(-50%,-50%) scale(1)    rotate(0deg); opacity:.75; }
-    100% { transform:translate(-50%,-50%) scale(1.12) rotate(8deg); opacity:1; }
+    0%   { transform:translate(-50%,-50%) scale(1)    rotate(0deg); opacity:.7; }
+    100% { transform:translate(-50%,-50%) scale(1.1)  rotate(6deg); opacity:.95; }
   }
 
-  /* fine grain / texture so it never looks flat */
+  /* fine grain so it never looks flat */
   #bg::after{
     content:"";
     position:absolute; inset:-50%;
@@ -78,8 +78,8 @@
 <svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'>\
 <filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/>\
 <feColorMatrix type='saturate' values='0'/></filter>\
-<rect width='100%' height='100%' filter='url(%23n)' opacity='0.55'/></svg>");
-    opacity:.10;
+<rect width='100%' height='100%' filter='url(%23n)' opacity='0.5'/></svg>");
+    opacity:.07;
     mix-blend-mode:overlay;
     animation:grain 1.2s steps(4) infinite;
   }
@@ -91,42 +91,59 @@
     100%{ transform:translate(3%,1%) }
   }
 
-  /* soft vignette + top/bottom depth */
+  /* soft vignette — pulls attention to centre */
   #vignette{
     position:fixed;
     inset:0;
     z-index:1;
     pointer-events:none;
     background:
-      radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%),
-      linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 18%, transparent 78%, rgba(0,0,0,.45) 100%);
+      radial-gradient(115% 100% at 50% 50%, transparent 52%, rgba(0,0,0,.62) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.30) 0%, transparent 16%, transparent 80%, rgba(0,0,0,.40) 100%);
   }
 
-  /* floating dust / hearts shimmer */
-  #hearts{
+  /* minimal floating hearts + glowing particles */
+  #fx{
     position:fixed;
     inset:0;
     z-index:2;
     pointer-events:none;
-    opacity:.55;
+    overflow:hidden;
   }
   .heart{
     position:absolute;
-    bottom:-40px;
-    color:rgba(255,143,196,.55);
-    font-size:14px;
-    filter:drop-shadow(0 0 6px rgba(255,120,180,.45));
+    bottom:-30px;
+    color:rgba(255,143,196,.34);
+    font-size:10px;
+    line-height:1;
+    filter:drop-shadow(0 0 5px rgba(255,120,180,.30));
     animation:rise linear infinite;
+    will-change:transform,opacity;
   }
   @keyframes rise{
-    0%   { transform:translateY(0)     scale(.8) rotate(0deg);   opacity:0; }
-    12%  { opacity:.7; }
-    85%  { opacity:.5; }
-    100% { transform:translateY(-115vh) scale(1.15) rotate(28deg); opacity:0; }
+    0%   { transform:translateY(0)     scale(.75) rotate(0deg);   opacity:0; }
+    15%  { opacity:.45; }
+    80%  { opacity:.28; }
+    100% { transform:translateY(-112vh) scale(1.05) rotate(22deg); opacity:0; }
+  }
+  .spark{
+    position:absolute;
+    width:3px; height:3px;
+    border-radius:50%;
+    background:rgba(255,214,234,.55);
+    box-shadow:0 0 6px rgba(255,143,196,.45);
+    animation:drift linear infinite;
+    will-change:transform,opacity;
+  }
+  @keyframes drift{
+    0%   { transform:translate3d(0,0,0)      scale(.6); opacity:0; }
+    20%  { opacity:.55; }
+    80%  { opacity:.35; }
+    100% { transform:translate3d(18px,-110vh,0) scale(1.1); opacity:0; }
   }
 
   /* ======================================================================
-     CANVAS — transparent so the romantic background shows through
+     CANVAS (transparent → background shows through)
      ====================================================================== */
   #stage{
     position:fixed;
@@ -148,7 +165,6 @@
     display:flex; gap:8px; flex-wrap:wrap; align-items:center;
     z-index:10;
   }
-
   .btn{
     appearance:none;
     background:rgba(36,18,29,.78);
@@ -208,17 +224,17 @@
   #zoomBadge.on{ opacity:1; }
 
   /* ======================================================================
-     FOOTER CREDIT — clickable GitHub link
+     FOOTER CREDIT — bottom-right, clickable GitHub link
      ====================================================================== */
   #credit{
     position:fixed;
-    left:50%;
+    right:14px;
     bottom:14px;
-    transform:translateX(-50%);
+    transform:none;
     display:inline-flex;
     align-items:center;
     gap:7px;
-    padding:6px 14px;
+    padding:6px 13px;
     border-radius:99px;
     background:rgba(16,8,14,.62);
     backdrop-filter:blur(8px);
@@ -236,7 +252,7 @@
     color:#fff;
     background:rgba(36,18,29,.85);
   }
-  #credit:active{ transform:translateX(-50%) scale(.97); }
+  #credit:active{ transform:scale(.97); }
   #credit svg{
     width:15px; height:15px;
     fill:currentColor;
@@ -281,7 +297,6 @@
     border-top:1px solid #34192a;
     margin:13px 0 12px;
   }
-
   .row{
     display:flex;
     align-items:center;
@@ -297,7 +312,6 @@
     min-width:44px;
     text-align:right;
   }
-
   input[type=range]{
     -webkit-appearance:none;
     appearance:none;
@@ -321,7 +335,6 @@
     background:var(--pink);
     cursor:pointer;
   }
-
   #panel .note{
     font-size:11px;
     line-height:1.55;
@@ -331,11 +344,11 @@
   @media (max-width:520px){
     #panel{ width:calc(100vw - 28px); left:14px; right:14px; }
     .btn{ padding:7px 11px; font-size:12px; }
-    #credit{ font-size:11.5px; padding:5px 11px; }
+    #credit{ font-size:11.5px; padding:5px 10px; right:10px; bottom:10px; }
   }
 
   @media (prefers-reduced-motion:reduce){
-    #bg::before, #bg::after, .heart{ animation:none !important; }
+    #bg::before, #bg::after, .heart, .spark{ animation:none !important; }
   }
 </style>
 </head>
@@ -344,7 +357,7 @@
 <!-- romantic background layers -->
 <div id="bg" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
-<div id="hearts" aria-hidden="true"></div>
+<div id="fx" aria-hidden="true"></div>
 
 <!-- portrait canvas -->
 <canvas id="stage" aria-label="Portrait written with I love you"></canvas>
@@ -359,7 +372,7 @@
 <div id="hint">Loading <b>mj.jpg</b>…</div>
 <div id="zoomBadge" aria-hidden="true"></div>
 
-<!-- footer credit -->
+<!-- footer credit (bottom-right) -->
 <a id="credit" href="https://github.com/Irtizaa6x" target="_blank" rel="noopener noreferrer" aria-label="Made by Irtizaa6x on GitHub">
   <span>Made by</span>
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -378,25 +391,21 @@
     <input id="sFont" type="range" min="4" max="14" step="1">
     <em id="vFont"></em>
   </div>
-
   <div class="row">
     <span>Row spacing</span>
     <input id="sLine" type="range" min="5" max="20" step="1">
     <em id="vLine"></em>
   </div>
-
   <div class="row">
     <span>Brush radius</span>
-    <input id="sHover" type="range" min="40" max="320" step="5">
+    <input id="sHover" type="range" min="20" max="320" step="5">
     <em id="vHover"></em>
   </div>
-
   <div class="row">
     <span>Contrast</span>
     <input id="sContrast" type="range" min="0.70" max="1.80" step="0.02">
     <em id="vContrast"></em>
   </div>
-
   <div class="row">
     <span>Brightness</span>
     <input id="sBright" type="range" min="0.70" max="1.50" step="0.02">
@@ -404,7 +413,6 @@
   </div>
 
   <hr>
-
   <div class="note">
     Smaller text = more detail, slightly slower.<br>
     Wheel = zoom · Move mouse = colour · Double-click = reset.
@@ -412,5 +420,43 @@
 </aside>
 
 <script src="app.js"></script>
+
+<!-- minimal background particle generator -->
+<script>
+(function () {
+  var fx = document.getElementById('fx');
+  if (!fx) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  var HEARTS = 10, SPARKS = 26;
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  for (var i = 0; i < HEARTS; i++) {
+    var h = document.createElement('span');
+    h.className = 'heart';
+    h.textContent = '♥';
+    h.style.left = rand(2, 98).toFixed(2) + 'vw';
+    h.style.fontSize = rand(8, 14).toFixed(1) + 'px';
+    h.style.opacity = rand(.18, .38).toFixed(2);
+    h.style.animationDuration = rand(18, 34).toFixed(1) + 's';
+    h.style.animationDelay = (-rand(0, 26)).toFixed(1) + 's';
+    fx.appendChild(h);
+  }
+
+  for (var j = 0; j < SPARKS; j++) {
+    var s = document.createElement('span');
+    s.className = 'spark';
+    s.style.left = rand(0, 100).toFixed(2) + 'vw';
+    s.style.bottom = rand(-20, 10).toFixed(1) + 'vh';
+    s.style.animationDuration = rand(16, 40).toFixed(1) + 's';
+    s.style.animationDelay = (-rand(0, 34)).toFixed(1) + 's';
+    var sz = rand(1.6, 3.4).toFixed(1);
+    s.style.width = sz + 'px';
+    s.style.height = sz + 'px';
+    fx.appendChild(s);
+  }
+})();
+</script>
 </body>
 </html>
