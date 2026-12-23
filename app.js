@@ -5,16 +5,14 @@
    Phases (body[data-phase]): sealed > opening > reveal > done
 
    Rendering
-   • The portrait is made of text only, in one colour (neutral white). Opacity
-     alone, taken from the photograph's light and shade, forms the face.
-   • The photograph's own colours appear only in the words near the cursor —
-     sampled from the original photo, eased in and out per word and aligned
-     with the drifting portrait words in both render paths (bitmap and live
-     text) so the colour sits exactly on the foreground portrait text.
-   • Two bitmaps of the portrait are prepared once; close-ups are drawn as
-     live text.
+   • The portrait is made of text only, in one colour. Opacity alone, taken
+     from the photograph's light and shade, forms the face. The photograph
+     itself appears only via "Words / Photo".
+   • Two bitmaps of it are prepared once; close-ups are drawn as live text.
    • The words drift gently in a few prepared layers. The motion pauses in
      hidden tabs, in the photo view and with "reduce motion" on.
+   • Hovering a word reveals that word's original photograph colour and
+     zooms it slightly; every other word remains white.
    ========================================================================== */
 
 (function () {
@@ -40,7 +38,7 @@
   const BITMAP_SCALE    = LOW_MEMORY ? 1 : 1.5;
   const CELL            = 64;
   const LIVE_MAX_WORDS  = 900;    // most words drawn as text in a moving frame
-  const INK             = [255, 255, 255];   // the one text colour — neutral white
+  const INK             = [255, 255, 255];   // the one text colour (strict B&W)
   const STROKE_W        = 0.09;   // letter thickening, as a share of font size
   const TONE_GAMMA      = 1.15;   // above 1 = deeper shadows
   const DETAIL          = 1.4;    // local contrast around eyes, nose and lips
@@ -49,6 +47,7 @@
   const LAYERS          = 4;      // groups of words that drift separately
   const FLOAT_PX        = 2.4;    // drift distance, in photo pixels
   const FLOAT_FRAME_MS  = 32;     // about 30 frames a second while drifting
+  const WORD_OVERLAP    = 0.32;   // share of each word overlapped by the next
 
   const SIDE_TEXT_ALPHA_MIN = 0.16;
   const SIDE_TEXT_ALPHA_MAX = 0.32;
@@ -65,21 +64,9 @@
   const ZOOM_MS  = 3000;
   const PAUSE_MS = 800;
 
-  /* "For You MJ" spreads into the portrait: the hole in the dark curtain
-     grows from the focus word outwards while the camera pulls back. */
-  const SPREAD_START = 260;
-  const SPREAD_MS    = 2400;
-
   const FONT_WAIT_MS      = 3500;
   const OPEN_FALLBACK_MS  = 2600;
   const INTRO_FALLBACK_MS = 1200;
-
-  /* Brush highlight tuning */
-  const HL_RATE      = 10;     // ease speed for per-word highlight (1/s)
-  const HL_ON        = 0.01;   // below this a word is considered untouched
-  const HL_MAX_ALPHA = 0.95;
-  const HL_COL_LIFT  = 1.18;   // sample brightness lift, preserves hue
-  const HL_COL_ADD   = 16;
 
   /* ---- 2. Utilities ------------------------------------------------------ */
 
@@ -443,7 +430,7 @@
     photoReady: false,
     focusPoint: null, focusCenter: null, focusWord: null,
     lastMinZoom: 0,
-    reveal: null,          // { t, last, reduced, zoomT, spread }
+    reveal: null,          // { t, last, reduced }
     tween: null,
     photoAlpha: 0,
     fade: null,            // words <-> photo switch
@@ -453,8 +440,12 @@
     usedFallbackFont: false, fontArrived: false,
     frame: 0,
     sceneDirty: true,
-    hlWords: new Set(),    // words currently showing photo colour
-    lastBrush: 0
+
+    /* hover-word state */
+    hoverWords: new Set(), // words currently coloured / fading back
+    hoverTarget: null,
+    hoverLast: 0,
+    pointer: { cx: 0, cy: 0, inside: false }
   };
 
   const measureCtx = makeCanvas(1, 1).getContext('2d');
@@ -600,8 +591,7 @@
     state.localLight = bg.getImageData(0, 0, W, H).data;
   }
 
-  /* One neutral colour everywhere; only the alpha channel carries the
-     picture — light, shade and the face come from opacity alone. */
+  /* One colour everywhere; only the alpha channel carries the picture. */
   function buildTone() {
     const { W, H, photoData, localLight } = state;
     const tone = state.toneCv || makeCanvas(W, H);
@@ -662,7 +652,10 @@
           }
         }
         state.words.push(makeWord(text, x, y, tw, random() * 10));
-        x += tw + CFG.gap;
+        /* Overlap each word with the next so the portrait reads as layered
+           text rather than spaced-out rows. */
+        x += Math.max(CFG.fontPx * 0.75, tw * (1 - WORD_OVERLAP)) +
+             CFG.gap * 0.35;
       }
     }
   }
@@ -830,6 +823,8 @@
   }
 
   function rebuild() {
+    state.hoverWords.clear();
+    state.hoverTarget = null;
     buildTone();
     buildWords();
     forceFocusWord();
@@ -1016,160 +1011,159 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /* A dark curtain with a soft circular hole centred on "For You MJ".
-     The hole grows as the reveal progresses, so the surrounding words
-     appear to spread outwards from the focal text. */
-  function drawSpreadMask(g, cam, vw, vh, spread) {
-    if (spread >= 1) return;
-    const w = state.focusWord;
-    if (!w) return;
-
-    const cx = state.focusCenter.x;
-    const cy = state.focusCenter.y;
-    const maxR = Math.hypot(Math.max(cx, state.W - cx),
-                            Math.max(cy, state.H - cy)) + 12;
-    const grow = easeInOutCubic(clamp(spread, 0, 1));
-    const inner = lerp(w.w * 0.62, maxR, grow);
-    const feather = Math.max(24, Math.min(inner * 0.4, 420));
-    const r0 = Math.max(0, inner - feather);
-    const r1 = inner + feather;
-
-    applyCamera(g, cam, vw, vh);
-    const grad = g.createRadialGradient(cx, cy, r0, cx, cy, r1);
-    grad.addColorStop(0, 'rgba(5, 3, 7, 0)');
-    grad.addColorStop(1, 'rgba(5, 3, 7, 1)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, state.W, state.H);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-  }
-
-  /* "For You MJ" shines at the start, slightly enlarged, and settles into
-     its place in the portrait as the text spreads outwards. */
+  /* "For You MJ" shines at the start and settles into the portrait. */
   function drawFocusGlow(g, strength, t) {
     const w = state.focusWord;
     if (!w || strength <= 0) return;
-
-    const spread = state.reveal ? (state.reveal.spread || 0) : 1;
-    const settle = easeInOutCubic(clamp(spread / 0.7, 0, 1));
-    const sc = 1 + 0.3 * (1 - settle);
-
     const o = drift(w.layer, t, state.cam.z);
-    const px = w.cx + o.x;
-    const py = w.y + o.y;
-
     applyCamera(g, state.cam, cv.width, cv.height);
     textSetup(g);
-    g.fillStyle = `rgb(${INK})`;
-    g.save();
-    g.translate(px, py);
-    g.scale(sc, sc);
     g.globalAlpha = strength;
-    g.fillText(w.text, -w.w / 2, 0);
+    g.fillStyle = `rgb(${INK})`;
+    g.fillText(w.text, w.x + o.x, w.y + o.y);
     g.globalAlpha = 1;
-    g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /* Colour sampled from the original photograph at a word's position,
-     cached per word so image data is not read every frame. */
-  function samplePhotoColor(w) {
-    if (w.col) return w.col;
+  /* ---- 12b. Hover word (colour reveal + slight zoom) ---------------------- */
+
+  function sampleColour(w) {
     const { W, H, photoData } = state;
     const cx = clamp(Math.round(w.cx), 0, W - 1);
-    const cy = clamp(Math.round(w.y), 0, H - 1);
-    const pts = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]];
-    let r = 0, g = 0, b = 0;
-    for (const [ox, oy] of pts) {
-      const x = clamp(cx + ox, 0, W - 1);
-      const y = clamp(cy + oy, 0, H - 1);
-      const i = (y * W + x) * 4;
-      r += photoData[i];
-      g += photoData[i + 1];
-      b += photoData[i + 2];
-    }
-    r /= pts.length; g /= pts.length; b /= pts.length;
-    const lift = (c) => Math.min(255, Math.round(c * HL_COL_LIFT + HL_COL_ADD));
-    w.col = [lift(r), lift(g), lift(b)];
-    return w.col;
-  }
+    const cy = clamp(Math.round(w.cy), 0, H - 1);
+    let r = 0, g = 0, b = 0, n = 0;
 
-  /* Eases a per-word highlight alpha towards the brush influence: in when
-     the cursor approaches, out smoothly when it leaves. */
-  function updateBrush(now) {
-    if (state.photoAlpha >= 1) {
-      for (const w of state.hlWords) w.hl = 0;
-      state.hlWords.clear();
-      state.lastBrush = now;
-      return false;
-    }
-
-    const dt = clamp((now - (state.lastBrush || now)) / 1000, 0, 0.05);
-    state.lastBrush = now;
-
-    const m = state.mouse;
-    const active = isDone() && m.x > -9000;
-    const R = CFG.hover;
-    const reach = R * 2.1;
-
-    const near = new Map();
-    if (active) {
-      const list = queryRect(m.x - reach, m.y - reach, m.x + reach, m.y + reach);
-      for (const w of list) {
-        const dx = w.cx - m.x, dy = w.cy - m.y;
-        const v = Math.exp(-(dx * dx + dy * dy) / (R * R));
-        if (v > 0.04) near.set(w, v);
+    for (let y = cy - 2; y <= cy + 2; y++) {
+      if (y < 0 || y >= H) continue;
+      for (let x = cx - 2; x <= cx + 2; x++) {
+        if (x < 0 || x >= W) continue;
+        const i = (y * W + x) * 4;
+        r += photoData[i];
+        g += photoData[i + 1];
+        b += photoData[i + 2];
+        n++;
       }
     }
 
-    const k = 1 - Math.exp(-dt * HL_RATE);
-    let any = false;
-    const words = new Set(state.hlWords);
-    for (const w of near.keys()) words.add(w);
-
-    for (const w of words) {
-      const target = near.has(w) ? Math.min(1, near.get(w) * 1.15) : 0;
-      const cur = w.hl || 0;
-      let nh = cur + (target - cur) * k;
-      if (nh < HL_ON) nh = 0;
-      w.hl = nh;
-      if (nh > 0) { state.hlWords.add(w); any = true; }
-      else state.hlWords.delete(w);
-    }
-    return any;
+    return n
+      ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)]
+      : [255, 255, 255];
   }
 
-  /* Brush: words near the pointer reveal the photograph's own colours,
-     aligned with the drifting portrait words in both render paths so the
-     colour sits exactly on the foreground portrait text. Eases back to
-     black & white when the cursor moves away. */
-  function drawBrush(g, t) {
-    if (!state.hlWords.size) return false;
+  function hoverDriftZoom() {
+    return state.cam.z > BITMAP_SCALE * 1.05 ? state.cam.z : 1;
+  }
 
-    const tAnim = t === null ? 0 : t;
-    applyCamera(g, state.cam, cv.width, cv.height);
-    textSetup(g);
+  function findWordUnder(wx, wy, t, zoom) {
+    const reach = CFG.line * 3 + FLOAT_PX;
+    const list = queryRect(wx - reach, wy - reach, wx + reach, wy + reach);
+    const half = CFG.line / 2 + 1;
+    const padX = CFG.fontPx * 0.25;
+    let best = null;
+    let bestD = Infinity;
+
+    for (const w of list) {
+      const o = drift(w.layer, t, zoom);
+      const x0 = w.x + o.x;
+      const y0 = w.y + o.y;
+
+      if (wx < x0 - padX || wx > x0 + w.w + padX) continue;
+      if (Math.abs(wy - y0) > half) continue;
+
+      const d = Math.hypot(wx - (x0 + w.w / 2), wy - y0);
+      if (d < bestD) {
+        bestD = d;
+        best = w;
+      }
+    }
+
+    return best;
+  }
+
+  /* Smoothly moves every hovered word towards or away from full colour. */
+  function updateHover(now, t) {
+    const dt = Math.min(80, Math.max(0, now - state.hoverLast));
+    state.hoverLast = now;
+    const set = state.hoverWords;
+
+    let target = null;
+    if (isDone() && state.photoAlpha < 1 &&
+        !state.tween && !state.fade && state.pointer.inside) {
+      Object.assign(
+        state.mouse,
+        screenToWorld(state.pointer.cx, state.pointer.cy)
+      );
+      target = findWordUnder(
+        state.mouse.x,
+        state.mouse.y,
+        t,
+        hoverDriftZoom()
+      );
+    }
+    state.hoverTarget = target;
+
+    if (target && !set.has(target)) {
+      target._hover = target._hover || 0;
+      set.add(target);
+    }
+
+    let changed = false;
+    const k = 1 - Math.exp(-dt / 110);
+
+    for (const w of Array.from(set)) {
+      const goal = w === target ? 1 : 0;
+      const cur = w._hover || 0;
+      let next = cur + (goal - cur) * k;
+
+      if (goal === 0 && next < 0.01) next = 0;
+      if (goal === 1 && next > 0.995) next = 1;
+
+      if (next !== cur) changed = true;
+      w._hover = next;
+
+      if (next === 0 && goal === 0) set.delete(w);
+    }
+
+    return changed;
+  }
+
+  /* The word under the pointer shows its photograph colour and grows a
+     little; every other word stays white. */
+  function drawHover(g, t) {
+    const set = state.hoverWords;
+    if (!set.size) return false;
+
+    const zoom = hoverDriftZoom();
     let drew = false;
 
-    for (const w of state.hlWords) {
-      const hl = w.hl || 0;
-      if (hl < HL_ON) continue;
+    applyCamera(g, state.cam, cv.width, cv.height);
 
-      const col = samplePhotoColor(w);
-      const lift = t === null ? 0 : hl * 5 * Math.sin(tAnim * 2.4 + w.seed);
-      const sc = 1 + hl * 0.12;
-      const o = drift(w.layer, t, state.cam.z);
+    for (const w of set) {
+      const p = w._hover;
+      if (!p || p <= 0) continue;
+
+      const o = drift(w.layer, t, zoom);
+      const col = w._col || (w._col = sampleColour(w));
+      const s = 1 + 0.14 * p;
 
       g.save();
-      g.translate(w.cx + o.x, w.y + o.y - lift);
-      g.scale(sc, sc);
-      g.globalAlpha = Math.min(HL_MAX_ALPHA, hl * 0.9);
+      g.translate(w.x + o.x + w.w / 2, w.y + o.y);
+      g.scale(s, s);
+      g.font = fontStr();
+      g.textBaseline = 'middle';
+      g.textAlign = 'start';
       g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-      g.fillText(w.text, -w.w / 2, 0, w.max || 10000);
+      g.globalAlpha = p;
+
+      if (w.max) g.fillText(w.text, -w.w / 2, 0, w.max);
+      else g.fillText(w.text, -w.w / 2, 0);
+
       g.restore();
       drew = true;
     }
 
     g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
     return drew;
   }
 
@@ -1205,14 +1199,8 @@
       /* Reduced motion: no camera movement, just a cut to the full portrait. */
       const cam = zoomT > 0 ? to : from;
       if (state.cam.z !== cam.z) { Object.assign(state.cam, cam); state.sceneDirty = true; }
-      r.spread = 1;
-    } else {
-      if (zoomT !== r.zoomT) {
-        cameraBetween(from, to, state.focusCenter, easeInOutCubic(zoomT));
-      }
-      r.spread = easeInOutCubic(
-        clamp((r.t - SPREAD_START) / SPREAD_MS, 0, 1)
-      );
+    } else if (zoomT !== r.zoomT) {
+      cameraBetween(from, to, state.focusCenter, easeInOutCubic(zoomT));
     }
     r.zoomT = zoomT;
 
@@ -1227,10 +1215,12 @@
       (phase() === 'reveal' || isDone());
     const busy = state.reveal || state.tween || state.fade || state.pinch ||
       state.sceneDirty || state.mouse.x > -9000;
+
     if (floating && !busy && now - state.lastDraw < FLOAT_FRAME_MS) {
       invalidate();
       return;
     }
+
     state.lastDraw = now;
     const t = floating ? now / 1000 : null;
 
@@ -1252,15 +1242,14 @@
       if (ft >= 1) state.fade = null;
     }
 
+    const hoverChanged = updateHover(now, t);
+
     const moving = !!(state.tween || state.pinch ||
       (state.reveal && state.reveal.zoomT > 0 && state.reveal.zoomT < 1));
-
-    updateBrush(now);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
 
-    let brushing = false;
     if (state.photoAlpha < 1) {
       if (state.sceneDirty) {
         drawScene(sceneCv.getContext('2d'), cv.width, cv.height, state.cam, 1);
@@ -1268,22 +1257,26 @@
       }
       ctx.drawImage(sceneCv, 0, 0);
       drawPortrait(ctx, state.cam, cv.width, cv.height, t, moving);
+
       if (state.reveal) {
-        drawSpreadMask(ctx, state.cam, cv.width, cv.height,
-                       state.reveal.spread || 0);
         drawFocusGlow(ctx, 1 - easeInOutCubic(state.reveal.zoomT || 0), t);
       } else if (!isDone()) {
         drawFocusGlow(ctx, 1, t);
       }
-      brushing = drawBrush(ctx, t);
+
+      drawHover(ctx, t);
     } else {
       drawSideText(ctx, state.cam, cv.width, cv.height, 1);
     }
+
     if (state.photoAlpha > 0) {
       drawPhoto(ctx, state.cam, cv.width, cv.height, state.photoAlpha);
     }
 
-    if (state.reveal || state.tween || state.fade || brushing || floating) invalidate();
+    if (state.reveal || state.tween || state.fade ||
+        hoverChanged || floating) {
+      invalidate();
+    }
   }
 
   /* ---- 14. Opening sequence ----------------------------------------------- */
@@ -1319,7 +1312,6 @@
       t: 0,
       last: performance.now(),
       zoomT: 0,
-      spread: 0,
       reduced: !!(window.matchMedia &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     };
@@ -1365,12 +1357,17 @@
     }
 
     const pointer = (e) => {
-      if (!state.photoReady || !isDone() || state.pinch) return;
+      state.pointer.cx = e.clientX;
+      state.pointer.cy = e.clientY;
+      state.pointer.inside = true;
+
+      if (!state.photoReady || !isDone()) return;
       Object.assign(state.mouse, screenToWorld(e.clientX, e.clientY));
       invalidate();
     };
     cv.addEventListener('pointermove', pointer);
     cv.addEventListener('pointerleave', () => {
+      state.pointer.inside = false;
       state.mouse.x = state.mouse.y = -9999;
       invalidate();
     });
@@ -1381,6 +1378,12 @@
       state.tween = null;
       const p = screenToWorld(e.clientX, e.clientY);
       zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+
+      state.pointer.cx = e.clientX;
+      state.pointer.cy = e.clientY;
+      state.pointer.inside = true;
+      Object.assign(state.mouse, screenToWorld(e.clientX, e.clientY));
+
       showZoomBadge();
     }, { passive: false });
 
@@ -1410,7 +1413,6 @@
     const endPinch = () => {
       if (!state.pinch) return;
       state.pinch = null;
-      state.mouse.x = state.mouse.y = -9999;
       invalidate(true);                         // redraw sharp once still
     };
     cv.addEventListener('touchend', endPinch);
