@@ -3,67 +3,157 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#050307">
-<title>Love letter portrait · @arpita_techai</title>
-<meta name="description" content="A full-screen portrait written only with “I love you” in 52 languages. Wheel to zoom, move the mouse to colour it. By @arpita_techai.">
+<meta name="theme-color" content="#07030b">
+<title>Love letter portrait · Irtizaa6x</title>
+<meta name="description" content="A full-screen portrait written only with “I love you” in 100+ languages. Wheel to zoom, move the mouse to colour it. Made by Irtizaa6x.">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
 <style>
   :root{
-    --bg:#050307;
+    --bg-deep:#07030b;
+    --bg-mid:#120714;
     --ink:#f6e6ee;
     --pink:#ffd6ea;
+    --pink-hot:#ff8fc4;
+    --rose:#c2467c;
     --edge:#6b3657;
-    --panel:#160c12;
+    --panel:rgba(22,12,18,.92);
     --panel-edge:#3a1f2e;
   }
 
   *{ box-sizing:border-box; }
 
   html, body{
-    margin:0;
-    padding:0;
-    width:100%;
-    height:100%;
+    margin:0; padding:0;
+    width:100%; height:100%;
     overflow:hidden;
-    background:var(--bg);
+    background:var(--bg-deep);
     color:var(--ink);
     font-family:Inter, system-ui, -apple-system, Segoe UI, sans-serif;
-    -webkit-user-select:none;
-    user-select:none;
+    -webkit-user-select:none; user-select:none;
     -webkit-tap-highlight-color:transparent;
     touch-action:none;
   }
 
-  /* ---------- full-screen canvas ---------- */
+  /* ======================================================================
+     ROMANTIC BACKGROUND LAYER (sits behind the canvas)
+     ====================================================================== */
+  #bg{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+    overflow:hidden;
+    background:
+      radial-gradient(120% 90% at 50% 0%,   #1a0a18 0%, #0c0410 45%, #07030b 100%),
+      radial-gradient(70% 60% at 85% 90%,  rgba(194,70,124,.16) 0%, transparent 60%),
+      radial-gradient(60% 50% at 12% 18%,  rgba(120,40,90,.14) 0%, transparent 60%);
+  }
+
+  /* slow drifting warm bloom */
+  #bg::before{
+    content:"";
+    position:absolute;
+    left:50%; top:38%;
+    width:120vmax; height:120vmax;
+    transform:translate(-50%,-50%);
+    background:
+      radial-gradient(circle at 50% 50%, rgba(255,120,180,.10) 0%, rgba(194,70,124,.05) 30%, transparent 62%);
+    filter:blur(20px);
+    animation:bloom 26s ease-in-out infinite alternate;
+  }
+  @keyframes bloom{
+    0%   { transform:translate(-50%,-50%) scale(1)    rotate(0deg); opacity:.75; }
+    100% { transform:translate(-50%,-50%) scale(1.12) rotate(8deg); opacity:1; }
+  }
+
+  /* fine grain / texture so it never looks flat */
+  #bg::after{
+    content:"";
+    position:absolute; inset:-50%;
+    background-image:url("data:image/svg+xml;utf8,\
+<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'>\
+<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/>\
+<feColorMatrix type='saturate' values='0'/></filter>\
+<rect width='100%' height='100%' filter='url(%23n)' opacity='0.55'/></svg>");
+    opacity:.10;
+    mix-blend-mode:overlay;
+    animation:grain 1.2s steps(4) infinite;
+  }
+  @keyframes grain{
+    0%{ transform:translate(0,0) }
+    25%{ transform:translate(-3%,2%) }
+    50%{ transform:translate(2%,-3%) }
+    75%{ transform:translate(-2%,-2%) }
+    100%{ transform:translate(3%,1%) }
+  }
+
+  /* soft vignette + top/bottom depth */
+  #vignette{
+    position:fixed;
+    inset:0;
+    z-index:1;
+    pointer-events:none;
+    background:
+      radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 18%, transparent 78%, rgba(0,0,0,.45) 100%);
+  }
+
+  /* floating dust / hearts shimmer */
+  #hearts{
+    position:fixed;
+    inset:0;
+    z-index:2;
+    pointer-events:none;
+    opacity:.55;
+  }
+  .heart{
+    position:absolute;
+    bottom:-40px;
+    color:rgba(255,143,196,.55);
+    font-size:14px;
+    filter:drop-shadow(0 0 6px rgba(255,120,180,.45));
+    animation:rise linear infinite;
+  }
+  @keyframes rise{
+    0%   { transform:translateY(0)     scale(.8) rotate(0deg);   opacity:0; }
+    12%  { opacity:.7; }
+    85%  { opacity:.5; }
+    100% { transform:translateY(-115vh) scale(1.15) rotate(28deg); opacity:0; }
+  }
+
+  /* ======================================================================
+     CANVAS — transparent so the romantic background shows through
+     ====================================================================== */
   #stage{
     position:fixed;
     inset:0;
+    z-index:3;
     width:100vw;
     height:100vh;
     display:block;
-    background:var(--bg);
+    background:transparent;
     cursor:crosshair;
   }
 
-  /* ---------- top-left controls ---------- */
+  /* ======================================================================
+     CONTROLS
+     ====================================================================== */
   #ui{
     position:fixed;
-    left:14px;
-    top:14px;
-    display:flex;
-    gap:8px;
-    flex-wrap:wrap;
-    align-items:center;
+    left:14px; top:14px;
+    display:flex; gap:8px; flex-wrap:wrap; align-items:center;
     z-index:10;
   }
 
   .btn{
     appearance:none;
-    background:#24121d;
+    background:rgba(36,18,29,.78);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
     color:var(--pink);
     border:1px solid var(--edge);
     border-radius:9px;
@@ -72,12 +162,11 @@
     cursor:pointer;
     transition:background .15s, border-color .15s, transform .1s;
   }
-  .btn:hover{ background:#34192a; border-color:#a35a86; }
+  .btn:hover{ background:rgba(52,25,42,.92); border-color:#a35a86; }
   .btn:active{ transform:scale(.97); }
   .btn:disabled{ opacity:.35; cursor:default; }
-  .btn.on{ background:var(--pink); color:#2a0d1c; border-color:var(--pink); }
 
-  /* ---------- loading / error hint ---------- */
+  /* loading / error hint */
   #hint{
     position:fixed;
     inset:0;
@@ -97,24 +186,14 @@
   #hint b{ color:var(--pink); }
   #hint.hidden{ opacity:0; }
 
-  /* ---------- credit ---------- */
-  #credit{
-    position:fixed;
-    right:14px;
-    bottom:12px;
-    font-size:12px;
-    opacity:.5;
-    pointer-events:none;
-    z-index:10;
-  }
-
-  /* ---------- zoom badge ---------- */
+  /* zoom badge */
   #zoomBadge{
     position:fixed;
-    left:50%;
-    bottom:16px;
+    left:50%; bottom:64px;
     transform:translateX(-50%);
     background:rgba(36,18,29,.88);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
     border:1px solid var(--edge);
     border-radius:99px;
     padding:5px 14px;
@@ -128,15 +207,57 @@
   }
   #zoomBadge.on{ opacity:1; }
 
-  /* ---------- settings panel ---------- */
+  /* ======================================================================
+     FOOTER CREDIT — clickable GitHub link
+     ====================================================================== */
+  #credit{
+    position:fixed;
+    left:50%;
+    bottom:14px;
+    transform:translateX(-50%);
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    padding:6px 14px;
+    border-radius:99px;
+    background:rgba(16,8,14,.62);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(107,54,87,.55);
+    font-size:12.5px;
+    color:#e8cfdd;
+    text-decoration:none;
+    letter-spacing:.02em;
+    z-index:10;
+    transition:border-color .18s, color .18s, background .18s, transform .12s;
+  }
+  #credit:hover{
+    border-color:var(--pink-hot);
+    color:#fff;
+    background:rgba(36,18,29,.85);
+  }
+  #credit:active{ transform:translateX(-50%) scale(.97); }
+  #credit svg{
+    width:15px; height:15px;
+    fill:currentColor;
+    flex:0 0 auto;
+  }
+  #credit .sep{ opacity:.45; }
+  #credit .name{ color:var(--pink); font-weight:600; }
+  #credit:hover .name{ color:#fff; }
+
+  /* ======================================================================
+     SETTINGS PANEL
+     ====================================================================== */
   #panel{
     position:fixed;
-    right:14px;
-    top:14px;
+    right:14px; top:14px;
     width:252px;
     max-height:calc(100vh - 28px);
     overflow:auto;
     background:var(--panel);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
     border:1px solid var(--panel-edge);
     border-radius:14px;
     padding:14px 15px 16px;
@@ -188,15 +309,13 @@
   }
   input[type=range]::-webkit-slider-thumb{
     -webkit-appearance:none;
-    width:13px;
-    height:13px;
+    width:13px; height:13px;
     border-radius:50%;
     background:var(--pink);
     cursor:pointer;
   }
   input[type=range]::-moz-range-thumb{
-    width:13px;
-    height:13px;
+    width:13px; height:13px;
     border:0;
     border-radius:50%;
     background:var(--pink);
@@ -209,17 +328,28 @@
     color:#8c6d7c;
   }
 
-  /* ---------- small screens ---------- */
   @media (max-width:520px){
     #panel{ width:calc(100vw - 28px); left:14px; right:14px; }
     .btn{ padding:7px 11px; font-size:12px; }
+    #credit{ font-size:11.5px; padding:5px 11px; }
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    #bg::before, #bg::after, .heart{ animation:none !important; }
   }
 </style>
 </head>
 <body>
 
+<!-- romantic background layers -->
+<div id="bg" aria-hidden="true"></div>
+<div id="vignette" aria-hidden="true"></div>
+<div id="hearts" aria-hidden="true"></div>
+
+<!-- portrait canvas -->
 <canvas id="stage" aria-label="Portrait written with I love you"></canvas>
 
+<!-- controls -->
 <div id="ui">
   <button class="btn" id="reset" type="button">Reset view</button>
   <button class="btn" id="save" type="button">Save PNG</button>
@@ -227,10 +357,19 @@
 </div>
 
 <div id="hint">Loading <b>mj.jpg</b>…</div>
-
-<div id="credit">made by @arpita_techai</div>
 <div id="zoomBadge" aria-hidden="true"></div>
 
+<!-- footer credit -->
+<a id="credit" href="https://github.com/Irtizaa6x" target="_blank" rel="noopener noreferrer" aria-label="Made by Irtizaa6x on GitHub">
+  <span>Made by</span>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.41-5.25 5.69.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+  </svg>
+  <span class="sep">/</span>
+  <span class="name">Irtizaa6x</span>
+</a>
+
+<!-- settings panel -->
 <aside id="panel" aria-label="Detail settings">
   <h4>Detail &amp; brush</h4>
 
