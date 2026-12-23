@@ -2,137 +2,274 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050307">
 <title>Love letter portrait · @arpita_techai</title>
+<meta name="description" content="A full-screen portrait written only with “I love you” in 52 languages. Wheel to zoom, move the mouse to colour it. By @arpita_techai.">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
 <style>
   :root{
-    --bg:#050307; --ink:#f6e6ee; --pink:#ffd6ea; --edge:#6b3657;
+    --bg:#050307;
+    --ink:#f6e6ee;
+    --pink:#ffd6ea;
+    --edge:#6b3657;
     --panel:#160c12;
+    --panel-edge:#3a1f2e;
   }
-  *{box-sizing:border-box}
-  html,body{
-    margin:0; height:100%; width:100%;
-    background:var(--bg); color:var(--ink);
-    font-family:Inter,system-ui,sans-serif;
+
+  *{ box-sizing:border-box; }
+
+  html, body{
+    margin:0;
+    padding:0;
+    width:100%;
+    height:100%;
     overflow:hidden;
-    -webkit-user-select:none; user-select:none;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-tap-highlight-color:transparent;
     touch-action:none;
   }
+
+  /* ---------- full-screen canvas ---------- */
   #stage{
-    position:fixed; inset:0;
-    width:100vw; height:100vh;
+    position:fixed;
+    inset:0;
+    width:100vw;
+    height:100vh;
     display:block;
+    background:var(--bg);
     cursor:crosshair;
   }
+
+  /* ---------- top-left controls ---------- */
   #ui{
-    position:fixed; left:14px; top:14px;
-    display:flex; gap:8px; flex-wrap:wrap;
-    align-items:center; z-index:5;
+    position:fixed;
+    left:14px;
+    top:14px;
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    align-items:center;
+    z-index:10;
   }
+
   .btn{
-    background:#24121d; color:var(--pink);
-    border:1px solid var(--edge); border-radius:9px;
-    padding:8px 13px; font-size:13px; font-weight:500;
-    cursor:pointer; line-height:1;
+    appearance:none;
+    background:#24121d;
+    color:var(--pink);
+    border:1px solid var(--edge);
+    border-radius:9px;
+    padding:8px 13px;
+    font:500 13px/1 Inter, system-ui, sans-serif;
+    cursor:pointer;
     transition:background .15s, border-color .15s, transform .1s;
   }
-  .btn:hover{background:#34192a; border-color:#a35a86}
-  .btn:active{transform:scale(.97)}
-  .btn:disabled{opacity:.35; cursor:default}
+  .btn:hover{ background:#34192a; border-color:#a35a86; }
+  .btn:active{ transform:scale(.97); }
+  .btn:disabled{ opacity:.35; cursor:default; }
+  .btn.on{ background:var(--pink); color:#2a0d1c; border-color:var(--pink); }
+
+  /* ---------- loading / error hint ---------- */
   #hint{
-    position:fixed; left:0; right:0; top:44%;
-    text-align:center; font-size:15px;
-    opacity:.8; pointer-events:none; z-index:3;
-    transition:opacity .4s;
-    padding:0 20px;
-  }
-  #hint b{color:var(--pink)}
-  #credit{
-    position:fixed; right:14px; bottom:12px;
-    font-size:12px; opacity:.55; z-index:5;
+    position:fixed;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    padding:0 24px;
+    font-size:15px;
+    line-height:1.55;
+    color:var(--ink);
+    opacity:.85;
     pointer-events:none;
+    z-index:5;
+    transition:opacity .4s;
   }
+  #hint b{ color:var(--pink); }
+  #hint.hidden{ opacity:0; }
+
+  /* ---------- credit ---------- */
+  #credit{
+    position:fixed;
+    right:14px;
+    bottom:12px;
+    font-size:12px;
+    opacity:.5;
+    pointer-events:none;
+    z-index:10;
+  }
+
+  /* ---------- zoom badge ---------- */
+  #zoomBadge{
+    position:fixed;
+    left:50%;
+    bottom:16px;
+    transform:translateX(-50%);
+    background:rgba(36,18,29,.88);
+    border:1px solid var(--edge);
+    border-radius:99px;
+    padding:5px 14px;
+    font-size:12px;
+    color:var(--pink);
+    font-variant-numeric:tabular-nums;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .3s;
+    z-index:10;
+  }
+  #zoomBadge.on{ opacity:1; }
+
+  /* ---------- settings panel ---------- */
   #panel{
-    position:fixed; right:14px; top:14px;
-    width:250px; z-index:6;
+    position:fixed;
+    right:14px;
+    top:14px;
+    width:252px;
+    max-height:calc(100vh - 28px);
+    overflow:auto;
     background:var(--panel);
-    border:1px solid #3a1f2e; border-radius:14px;
+    border:1px solid var(--panel-edge);
+    border-radius:14px;
     padding:14px 15px 16px;
-    display:none; font-size:12px;
+    font-size:12px;
+    z-index:11;
+    display:none;
     box-shadow:0 24px 60px rgba(0,0,0,.6);
   }
-  #panel.on{display:block}
+  #panel.on{ display:block; }
+
   #panel h4{
-    margin:0 0 12px; font-size:11px;
-    letter-spacing:.14em; text-transform:uppercase;
-    color:#c48fae; font-weight:600;
+    margin:0 0 12px;
+    font-size:11px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:#c48fae;
+    font-weight:600;
   }
+  #panel hr{
+    border:0;
+    border-top:1px solid #34192a;
+    margin:13px 0 12px;
+  }
+
   .row{
-    display:flex; align-items:center;
+    display:flex;
+    align-items:center;
     justify-content:space-between;
-    gap:10px; margin-bottom:11px;
+    gap:10px;
+    margin-bottom:11px;
   }
-  .row span{color:#cbb0be}
+  .row span{ color:#cbb0be; }
   .row em{
-    font-style:normal; color:var(--pink);
+    font-style:normal;
+    color:var(--pink);
     font-variant-numeric:tabular-nums;
-    min-width:42px; text-align:right;
+    min-width:44px;
+    text-align:right;
   }
+
   input[type=range]{
-    -webkit-appearance:none; appearance:none;
-    width:118px; height:3px;
-    background:#4a2537; border-radius:3px; outline:none;
+    -webkit-appearance:none;
+    appearance:none;
+    width:118px;
+    height:3px;
+    background:#4a2537;
+    border-radius:3px;
+    outline:none;
   }
   input[type=range]::-webkit-slider-thumb{
-    -webkit-appearance:none; width:13px; height:13px;
-    border-radius:50%; background:var(--pink); cursor:pointer;
+    -webkit-appearance:none;
+    width:13px;
+    height:13px;
+    border-radius:50%;
+    background:var(--pink);
+    cursor:pointer;
   }
   input[type=range]::-moz-range-thumb{
-    width:13px; height:13px; border:0;
-    border-radius:50%; background:var(--pink); cursor:pointer;
+    width:13px;
+    height:13px;
+    border:0;
+    border-radius:50%;
+    background:var(--pink);
+    cursor:pointer;
   }
-  #panel hr{border:0; border-top:1px solid #34192a; margin:13px 0 12px}
-  #panel .note{font-size:11px; line-height:1.55; color:#8c6d7c}
-  #zoomBadge{
-    position:fixed; left:50%; bottom:16px;
-    transform:translateX(-50%);
-    background:rgba(36,18,29,.85);
-    border:1px solid var(--edge); border-radius:99px;
-    padding:5px 14px; font-size:12px;
-    color:var(--pink); z-index:5;
-    pointer-events:none; opacity:0;
-    transition:opacity .3s;
-    font-variant-numeric:tabular-nums;
+
+  #panel .note{
+    font-size:11px;
+    line-height:1.55;
+    color:#8c6d7c;
   }
-  #zoomBadge.on{opacity:1}
+
+  /* ---------- small screens ---------- */
+  @media (max-width:520px){
+    #panel{ width:calc(100vw - 28px); left:14px; right:14px; }
+    .btn{ padding:7px 11px; font-size:12px; }
+  }
 </style>
 </head>
 <body>
 
-<canvas id="stage"></canvas>
+<canvas id="stage" aria-label="Portrait written with I love you"></canvas>
 
 <div id="ui">
-  <button class="btn" id="reset">Reset view</button>
-  <button class="btn" id="save">Save PNG</button>
-  <button class="btn" id="panelBtn">⚙︎ Detail</button>
+  <button class="btn" id="reset" type="button">Reset view</button>
+  <button class="btn" id="save" type="button">Save PNG</button>
+  <button class="btn" id="panelBtn" type="button">⚙︎ Detail</button>
 </div>
 
 <div id="hint">Loading <b>mj.jpg</b>…</div>
-<div id="credit">made by @arpita_techai</div>
-<div id="zoomBadge"></div>
 
-<aside id="panel">
+<div id="credit">made by @arpita_techai</div>
+<div id="zoomBadge" aria-hidden="true"></div>
+
+<aside id="panel" aria-label="Detail settings">
   <h4>Detail &amp; brush</h4>
-  <div class="row"><span>Text size</span><input id="sFont" type="range" min="5" max="16" step="1"><em id="vFont"></em></div>
-  <div class="row"><span>Row spacing</span><input id="sLine" type="range" min="7" max="22" step="1"><em id="vLine"></em></div>
-  <div class="row"><span>Brush radius</span><input id="sHover" type="range" min="40" max="320" step="5"><em id="vHover"></em></div>
-  <div class="row"><span>Contrast</span><input id="sContrast" type="range" min="0.7" max="1.6" step="0.02"><em id="vContrast"></em></div>
-  <div class="row"><span>Brightness</span><input id="sBright" type="range" min="0.7" max="1.4" step="0.02"><em id="vBright"></em></div>
+
+  <div class="row">
+    <span>Text size</span>
+    <input id="sFont" type="range" min="4" max="14" step="1">
+    <em id="vFont"></em>
+  </div>
+
+  <div class="row">
+    <span>Row spacing</span>
+    <input id="sLine" type="range" min="5" max="20" step="1">
+    <em id="vLine"></em>
+  </div>
+
+  <div class="row">
+    <span>Brush radius</span>
+    <input id="sHover" type="range" min="40" max="320" step="5">
+    <em id="vHover"></em>
+  </div>
+
+  <div class="row">
+    <span>Contrast</span>
+    <input id="sContrast" type="range" min="0.70" max="1.80" step="0.02">
+    <em id="vContrast"></em>
+  </div>
+
+  <div class="row">
+    <span>Brightness</span>
+    <input id="sBright" type="range" min="0.70" max="1.50" step="0.02">
+    <em id="vBright"></em>
+  </div>
+
   <hr>
-  <div class="note">Smaller text = more detail but slower. Changes rebuild the layout (about 0.3s).</div>
+
+  <div class="note">
+    Smaller text = more detail, slightly slower.<br>
+    Wheel = zoom · Move mouse = colour · Double-click = reset.
+  </div>
 </aside>
 
 <script src="app.js"></script>
