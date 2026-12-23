@@ -8,7 +8,9 @@
    • The portrait is made of text only, in one colour (neutral white). Opacity
      alone, taken from the photograph's light and shade, forms the face.
    • The photograph's own colours appear only in the words near the cursor —
-     sampled from the original photo, eased in and out per word.
+     sampled from the original photo, eased in and out per word and aligned
+     with the drifting portrait words in both render paths (bitmap and live
+     text) so the colour sits exactly on the foreground portrait text.
    • Two bitmaps of the portrait are prepared once; close-ups are drawn as
      live text.
    • The words drift gently in a few prepared layers. The motion pauses in
@@ -1137,11 +1139,13 @@
   }
 
   /* Brush: words near the pointer reveal the photograph's own colours,
-     lifted and grown slightly, easing back to black & white when the
-     cursor moves away. */
+     aligned with the drifting portrait words in both render paths so the
+     colour sits exactly on the foreground portrait text. Eases back to
+     black & white when the cursor moves away. */
   function drawBrush(g, t) {
     if (!state.hlWords.size) return false;
 
+    const tAnim = t === null ? 0 : t;
     applyCamera(g, state.cam, cv.width, cv.height);
     textSetup(g);
     let drew = false;
@@ -1151,11 +1155,12 @@
       if (hl < HL_ON) continue;
 
       const col = samplePhotoColor(w);
-      const lift = hl * 5 * Math.sin(t * 2.4 + w.seed);
+      const lift = t === null ? 0 : hl * 5 * Math.sin(tAnim * 2.4 + w.seed);
       const sc = 1 + hl * 0.12;
+      const o = drift(w.layer, t, state.cam.z);
 
       g.save();
-      g.translate(w.cx, w.y - lift);
+      g.translate(w.cx + o.x, w.y + o.y - lift);
       g.scale(sc, sc);
       g.globalAlpha = Math.min(HL_MAX_ALPHA, hl * 0.9);
       g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
@@ -1270,7 +1275,7 @@
       } else if (!isDone()) {
         drawFocusGlow(ctx, 1, t);
       }
-      brushing = drawBrush(ctx, now / 1000);
+      brushing = drawBrush(ctx, t);
     } else {
       drawSideText(ctx, state.cam, cv.width, cv.height, 1);
     }
