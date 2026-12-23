@@ -4,30 +4,23 @@
 
    Sections
    --------
-   1. Configuration
-   2. Utilities
-   3. Languages
-   4. DOM & State
-   5. Canvas & Resize
-   6. Photo loading (decode-aware, race-free, first-paint safe)
-   7. Photo processing (luminance + auto-levels)
-   8. Word layout (multi-sample + spatial hash)
-   9. Base layer (pre-rendered greys)
+   1.  Configuration
+   2.  Utilities
+   3.  Languages
+   4.  DOM & State
+   5.  Canvas & Resize
+   6.  Photo loading (decode-aware, race-free, first-paint safe)
+   7.  Photo processing (luminance + auto-levels)
+   8.  Word layout (multi-sample + spatial hash)
+   9.  Base layer (pre-rendered greys)
    10. Side text (low-opacity, empty areas only)
-   11. Camera (contain-fit, cursor-centred zoom)
+   11. Camera (contain-fit, cursor-centred zoom, cinematic tween)
    12. Renderer (wide-view blit, zoomed-in vector, brush patch)
-   13. Main loop
+   13. Main loop (advances active tween)
    14. Interactions (pointer, wheel, pinch, controls)
-   15. Save PNG
+   15. Rebuild & Save PNG
    16. Background effects (hearts + sparks)
    17. Boot
-
-   Guarantees
-   ----------
-   • First paint is immediate after image decode — no slider nudge required.
-   • Aspect ratio preserved (contain-fit); no crop, no stretch.
-   • Subtle sharpness only — high-quality smoothing, no colour changes.
-   • All decorative elements stay behind the portrait.
    ========================================================================== */
 
 (function () {
@@ -49,27 +42,45 @@
     font: '"Cormorant Garamond", "Noto Serif", Georgia, serif'
   };
 
-  const MAX_WORLD_DIM       = 2000;   // cap world resolution for layout speed
-  const MAX_DPR             = 2;      // cap devicePixelRatio for perf
-  const CELL                = 64;     // spatial hash cell size (world px)
-  const ZOOM_DIRECT_THRESH   = 1.25;   // above this zoom, draw words directly
-  const SIDE_TEXT_ALPHA_MIN = 0.16;
-  const SIDE_TEXT_ALPHA_MAX = 0.32;   // < 0.5 as required
-  const HEART_COUNT         = 12;
-  const SPARK_COUNT         = 28;
+  const MAX_WORLD_DIM          = 2000;   // cap world resolution for layout speed
+  const MAX_DPR                = 2;      // cap devicePixelRatio for perf
+  const CELL                   = 64;     // spatial hash cell size (world px)
+  const ZOOM_DIRECT_THRESH     = 1.25;   // above this zoom, draw words directly
+  const SIDE_TEXT_ALPHA_MIN    = 0.16;
+  const SIDE_TEXT_ALPHA_MAX    = 0.32;   // < 0.5 as required
+  const HEART_COUNT            = 15;     // moderate increase from 12
+  const SPARK_COUNT            = 40;     // moderate increase from 28
+
+  const INITIAL_ZOOM_MULT      = 14;     // opening zoom relative to fit view
+  const MAX_ZOOM_MULT          = 20;     // allow zooming in slightly beyond initial
+  const RESET_TWEEN_MS         = 1800;   // cinematic reset duration
+  const FOCUS_WORD_TEXT        = 'For You MJ';
 
   /* ======================================================================== *
    * 2. UTILITIES
    * ======================================================================== */
 
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-  const $     = (id) => document.getElementById(id);
+  const lerp  = (a, b, t) => a + (b - a) * t;
+  const easeInOutCubic = (t) =>
+    t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const $ = (id) => document.getElementById(id);
 
   /* ======================================================================== *
-   * 3. LANGUAGES — "I love you" in 160+ languages (real translations only)
+   * 3. LANGUAGES — "I love you" in 160+ languages + personal phrases
    * ======================================================================== */
 
   const LANGUAGES = [
+    // Personal phrases (distributed naturally — same selection weight as
+    // every other entry — but "For You MJ" is additionally forced at the
+    // initial focus word by forceFocusWord()).
+    'MJ',
+    'MarJan',
+    'MarJan Sarker',
+    'For You My MJ',
+    'I love you MJ',
+    'For You MJ',
+
     // Major world languages
     'I love you',
     'मैं तुमसे प्यार करता हूँ',
@@ -232,7 +243,7 @@
     'მე შენ მიყვარხარ',
     'Mən səni sevirəm',
 
-    // Transliterations — very common languages
+    // Transliterations — common languages
     'Naan unnai kadhalikiren',
     'Nenu ninnu premistunnanu',
     'Naanu ninna preetisuttene',
@@ -393,7 +404,6 @@
   const hint  = $('hint');
   const badge = $('zoomBadge');
 
-  /* Bail out gracefully if critical DOM is missing. */
   if (!cv || !ctx) {
     console.error('[love-letter-portrait] Canvas #stage not found.');
     return;
@@ -417,7 +427,9 @@
     pinch:         null,
     rebuildTimer:  0,
     badgeTimer:    0,
-    dpr:           1
+    dpr:           1,
+    focusPoint:    null,   // world coords of the initial focal area
+    tween:         null    // active camera tween, if any
   };
 
   const measureCtx = document.createElement('canvas').getContext('2d');
@@ -460,7 +472,6 @@
     };
 
     img.onload = () => {
-      /* decode() guarantees decoded pixels before draw — avoids blank first frame */
       if (typeof img.decode === 'function') {
         img.decode().then(onReady, onReady);
       } else {
@@ -484,12 +495,11 @@
 
   function ingestImage(img) {
     /* Fit to a capped world resolution, preserving aspect ratio exactly. */
-    const MAX_DIM = MAX_WORLD_DIM;
     const srcW = img.naturalWidth || img.width;
     const srcH = img.naturalHeight || img.height;
     if (!srcW || !srcH) throw new Error('Image has zero dimensions');
 
-    const scale = Math.min(1, MAX_DIM / Math.max(srcW, srcH));
+    const scale = Math.min(1, MAX_WORLD_DIM / Math.max(srcW, srcH));
     state.W = Math.round(srcW * scale);
     state.H = Math.round(srcH * scale);
 
@@ -505,37 +515,38 @@
     state.photoCv  = pc;
     state.photoCtx = pctx;
 
-    /* CRITICAL FIX: set photoReady BEFORE rebuild so buildWords() actually runs
+    /* CRITICAL: photoReady must be set BEFORE buildWords so that layout runs
        on the very first pass. Previously photoReady was set AFTER rebuild,
        leaving `words` empty and requiring a slider nudge to trigger layout. */
     state.photoReady = true;
 
     processPhoto();
-    rebuild();
-    fitCamera();
+    state.focusPoint = pickInitialFocus();
+    buildWords();
+    const focalCenter = forceFocusWord() || { x: state.W / 2, y: state.H / 2 };
+    buildGrid();
+    buildBase();
+    setInitialCamera(focalCenter);
 
-    /* Hide hint. */
     if (hint) {
       hint.classList.add('hidden');
       setTimeout(() => { hint.style.display = 'none'; }, 400);
     }
 
-    /* Guaranteed first paint — multiple paths, all idempotent. */
     ensureFirstPaint();
   }
 
+  /* Guaranteed first paint — multiple redundant paths, all idempotent.
+     Synchronous draw covers most cases; RAF double-draw covers browsers
+     that defer compositing; the load-listener covers deferred script exec. */
   function ensureFirstPaint() {
-    /* (a) synchronous draw in the same tick */
     drawOnce(performance.now() / 1000);
 
-    /* (b) next animation frame */
     requestAnimationFrame((ts) => {
       drawOnce(ts / 1000);
-      /* (c) one frame later — covers browsers that defer compositing */
       requestAnimationFrame((ts2) => drawOnce(ts2 / 1000));
     });
 
-    /* (d) if the page loaded already, draw again (covers script-defer cases) */
     if (document.readyState === 'complete') {
       setTimeout(() => drawOnce(performance.now() / 1000), 0);
     } else {
@@ -631,7 +642,6 @@
         let text = LANGUAGES[(Math.random() * LANGUAGES.length) | 0];
         let tw = measureCtx.measureText(text).width;
 
-        /* Shrink to fit if the phrase is too wide for the remaining space */
         if (x + tw > W) {
           let found = null;
           for (let k = 0; k < 14; k++) {
@@ -718,7 +728,6 @@
     base.height = H;
     const g = base.getContext('2d');
 
-    /* Opaque black backdrop + grey words = the portrait bitmap. */
     g.fillStyle = '#050307';
     g.fillRect(0, 0, W, H);
     g.font = fontStr();
@@ -750,7 +759,6 @@
     const viewW = cv.width;
     const viewH = cv.height;
 
-    /* Font scales with viewport so it reads proportionally at any size. */
     const cssFontPx = Math.max(10, Math.round(window.innerWidth / 150));
     const fontPx = Math.round(cssFontPx * dpr);
     const rowH = Math.round(fontPx * 2);
@@ -769,7 +777,8 @@
           text,
           x, y,
           w,
-          alpha: SIDE_TEXT_ALPHA_MIN + Math.random() * (SIDE_TEXT_ALPHA_MAX - SIDE_TEXT_ALPHA_MIN)
+          alpha: SIDE_TEXT_ALPHA_MIN +
+                 Math.random() * (SIDE_TEXT_ALPHA_MAX - SIDE_TEXT_ALPHA_MIN)
         });
         x += w + gap;
       }
@@ -780,14 +789,14 @@
   }
 
   /* ======================================================================== *
-   * 11. CAMERA — contain-fit, cursor-centred zoom
+   * 11. CAMERA — contain-fit, cursor-centred zoom, cinematic tween
    * ======================================================================== */
 
   function minZoom() {
     return Math.min(cv.width / state.W, cv.height / state.H);
   }
   function maxZoom() {
-    return minZoom() * 14;
+    return minZoom() * MAX_ZOOM_MULT;
   }
 
   function fitCamera() {
@@ -804,7 +813,6 @@
     const halfW = (cv.width  / cam.z) / 2;
     const halfH = (cv.height / cam.z) / 2;
 
-    /* If the world is smaller than the view (contain-fit), centre it. */
     if (W <= halfW * 2) cam.x = W / 2;
     else cam.x = clamp(cam.x, halfW, W - halfW);
 
@@ -835,7 +843,6 @@
     };
   }
 
-  /* Image screen rect — used to compute letterbox areas for side text. */
   function getImageScreenRect() {
     const cam = state.cam;
     const viewW = cv.width, viewH = cv.height;
@@ -845,6 +852,155 @@
       right:  (state.W - cam.x) * cam.z + viewW / 2,
       bottom: (state.H - cam.y) * cam.z + viewH / 2
     };
+  }
+
+  /* ---- Initial focus selection ------------------------------------------- *
+   * Picks a random point inside the central 50% of the image, preferring
+   * mid-tone luminance and local contrast (more detail). Returns world
+   * coords — no clamping here; forceFocusWord() adjusts around whatever we
+   * choose. */
+  function pickInitialFocus() {
+    const { W, H, lumData } = state;
+    if (!W || !H || !lumData) return { x: W / 2 || 0, y: H / 2 || 0 };
+
+    const cx0 = W * 0.25, cx1 = W * 0.75;
+    const cy0 = H * 0.25, cy1 = H * 0.75;
+
+    let best = null;
+    let bestScore = -Infinity;
+
+    for (let i = 0; i < 24; i++) {
+      const x = cx0 + Math.random() * (cx1 - cx0);
+      const y = cy0 + Math.random() * (cy1 - cy0);
+      const px = Math.min(W - 1, Math.max(0, Math.floor(x)));
+      const py = Math.min(H - 1, Math.max(0, Math.floor(y)));
+      const lum = lumData[py * W + px];
+
+      /* Local variance over a 3×3 window — higher variance = more detail. */
+      let sum = 0, sumSq = 0, count = 0;
+      for (let dy = -8; dy <= 8; dy += 8) {
+        for (let dx = -8; dx <= 8; dx += 8) {
+          const nx = Math.min(W - 1, Math.max(0, px + dx));
+          const ny = Math.min(H - 1, Math.max(0, py + dy));
+          const v = lumData[ny * W + nx];
+          sum += v;
+          sumSq += v * v;
+          count++;
+        }
+      }
+      const mean = sum / count;
+      const variance = sumSq / count - mean * mean;
+
+      /* Prefer mid-tones and detailed regions. */
+      const score = variance * 2 + (1 - Math.abs(lum - 0.5) * 1.5);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x, y };
+      }
+    }
+
+    return best || { x: W / 2, y: H / 2 };
+  }
+
+  /* ---- Focal word override ------------------------------------------------ *
+   * Finds the word closest to the initial focal point, replaces it with
+   * "For You MJ" centred on the same spot, removes same-row overlaps so the
+   * focal word reads cleanly at 14×, and returns its centre. */
+  function forceFocusWord() {
+    const focus = state.focusPoint;
+    const words = state.words;
+    if (!focus || !words.length) return null;
+
+    /* Nearest word by centre distance. */
+    let nearest = null;
+    let nearestD = Infinity;
+    for (const wd of words) {
+      const dx = wd.cx - focus.x;
+      const dy = wd.cy - focus.y;
+      const d = dx * dx + dy * dy;
+      if (d < nearestD) { nearestD = d; nearest = wd; }
+    }
+    if (!nearest) return null;
+
+    measureCtx.font = fontStr();
+    const newW = measureCtx.measureText(FOCUS_WORD_TEXT).width;
+
+    const centerX = nearest.cx;
+    const centerY = nearest.cy;
+
+    /* Replace text and re-centre horizontally on the original centre. */
+    nearest.text = FOCUS_WORD_TEXT;
+    nearest.w = newW;
+    nearest.x = centerX - newW / 2;
+    nearest.cx = centerX;
+
+    /* Ensure the focal word is readable — clamp its grey to a visible range
+       so it never disappears into a dark background or vanishes on white. */
+    nearest.grey = clamp(nearest.grey, 60, 220);
+
+    /* Remove same-row neighbours that now overlap the extended focal word. */
+    const focalLeft  = nearest.x;
+    const focalRight = nearest.x + newW;
+    const pad = 1;
+
+    state.words = words.filter((wd) => {
+      if (wd === nearest) return true;
+      if (Math.abs(wd.cy - nearest.cy) > CFG.line * 0.5) return true; // other row
+      if (wd.x + wd.w < focalLeft - pad) return true;                 // ends before
+      if (wd.x > focalRight + pad) return true;                       // starts after
+      return false;                                                    // overlap
+    });
+
+    return { x: centerX, y: centerY };
+  }
+
+  /* ---- Initial camera: 14× zoom centred on the focal word ---------------- */
+  function setInitialCamera(center) {
+    const z = minZoom() * INITIAL_ZOOM_MULT;
+    state.cam.z = z;
+    state.cam.x = center.x;
+    state.cam.y = center.y;
+    clampCamera();
+  }
+
+  /* ---- Cinematic reset tween --------------------------------------------- */
+  function easeInOutCubicTween(t) { return easeInOutCubic(t); }
+
+  function resetView() {
+    if (!state.photoReady) return;
+
+    state.tween = {
+      fromX: state.cam.x,
+      fromY: state.cam.y,
+      fromZ: state.cam.z,
+      toX: state.W / 2,
+      toY: state.H / 2,
+      toZ: minZoom(),
+      start: performance.now(),
+      duration: RESET_TWEEN_MS
+    };
+  }
+
+  function updateTween(now) {
+    const tw = state.tween;
+    if (!tw) return;
+
+    const elapsed = now - tw.start;
+    const t = clamp(elapsed / tw.duration, 0, 1);
+    const e = easeInOutCubicTween(t);
+
+    state.cam.x = lerp(tw.fromX, tw.toX, e);
+    state.cam.y = lerp(tw.fromY, tw.toY, e);
+    /* Exponential interpolation for zoom feels more natural. */
+    state.cam.z = tw.fromZ * Math.pow(tw.toZ / tw.fromZ, e);
+
+    if (t >= 1) {
+      state.tween = null;
+      state.cam.x = tw.toX;
+      state.cam.y = tw.toY;
+      state.cam.z = tw.toZ;
+      showZoomBadge();
+    }
   }
 
   /* ======================================================================== *
@@ -913,7 +1069,7 @@
     g.imageSmoothingQuality = 'high';
     g.drawImage(state.base, 0, 0, state.W, state.H);
 
-    /* Brush patch — clear + redraw only words under the cursor. */
+    /* Brush patch — restore base in the patch area, then draw coloured words. */
     if (state.mouse.x > -9000) {
       const R = CFG.hover;
       const reach = R * 2.4;
@@ -938,7 +1094,6 @@
         const pad = 22;
         x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
 
-        /* Restore base in patch, then draw coloured words on top. */
         g.save();
         g.beginPath();
         g.rect(x0, y0, x1 - x0, y1 - y0);
@@ -962,14 +1117,11 @@
 
     let currentFont = '';
     for (const item of items) {
-      /* Skip items that fall inside the current image rect — the portrait
-         covers them, so drawing would be wasted work or cause overlap. */
       if (item.x + item.w > rect.left && item.x < rect.right &&
           item.y + state.sideTextSize / 2 > rect.top &&
           item.y - state.sideTextSize / 2 < rect.bottom) {
         continue;
       }
-      /* Skip items completely off-screen (cheap culling). */
       if (item.x > viewW || item.x + item.w < 0 || item.y > viewH || item.y < 0) continue;
 
       const font = `500 ${state.sideTextSize}px ${CFG.font}`;
@@ -985,11 +1137,11 @@
 
     if (!state.photoReady) return;
 
-    /* 1. Side text — drawn in screen space (identity transform). */
+    /* 1. Side text in screen space. */
     drawSideText(ctx);
 
-    /* 2. Portrait — drawn in camera-transformed world space. */
-    clampCamera();
+    /* 2. Portrait in camera-transformed world space. */
+    if (!state.tween) clampCamera();
     const cam = state.cam;
     ctx.save();
     ctx.translate(cv.width  / 2, cv.height / 2);
@@ -1007,6 +1159,7 @@
    * ======================================================================== */
 
   function loop(now) {
+    if (state.tween) updateTween(now);
     drawOnce(now / 1000);
     requestAnimationFrame(loop);
   }
@@ -1028,19 +1181,21 @@
       state.mouse.x = state.mouse.y = -9999;
     });
 
-    /* Wheel → cursor-centred zoom. */
+    /* Wheel → cursor-centred zoom (cancels any active reset tween). */
     cv.addEventListener('wheel', (e) => {
       if (!state.photoReady) return;
       e.preventDefault();
+      state.tween = null;
       const p = screenToWorld(e.clientX, e.clientY);
       const factor = Math.exp(-e.deltaY * 0.0015);
       zoomAt(factor, p.x, p.y);
       showZoomBadge();
     }, { passive: false });
 
-    /* Touch pinch. */
+    /* Touch pinch — cancels any active reset tween. */
     cv.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
+        state.tween = null;
         const [a, b] = e.touches;
         state.pinch = {
           d:  Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
@@ -1065,7 +1220,7 @@
 
     cv.addEventListener('touchend', () => { state.pinch = null; });
 
-    /* Double-click → reset view. */
+    /* Double-click → cinematic reset. */
     cv.addEventListener('dblclick', resetView);
 
     /* Controls. */
@@ -1081,11 +1236,11 @@
     }
 
     /* Panel sliders. */
-    bindRange('sFont',     'vFont',     'fontPx',     v => v, true);
-    bindRange('sLine',     'vLine',     'line',       v => v, true);
-    bindRange('sHover',    'vHover',    'hover',      v => v, false);
-    bindRange('sContrast', 'vContrast', 'contrast',   v => v.toFixed(2), true);
-    bindRange('sBright',   'vBright',   'brightness', v => v.toFixed(2), true);
+    bindRange('sFont',     'vFont',     'fontPx',     v => v,             true);
+    bindRange('sLine',     'vLine',     'line',       v => v,             true);
+    bindRange('sHover',    'vHover',    'hover',      v => v,             false);
+    bindRange('sContrast', 'vContrast', 'contrast',   v => v.toFixed(2),  true);
+    bindRange('sBright',   'vBright',   'brightness', v => v.toFixed(2),  true);
 
     /* Resize + orientation change. */
     window.addEventListener('resize', handleResize);
@@ -1107,12 +1262,6 @@
     });
   }
 
-  function resetView() {
-    if (!state.photoReady) return;
-    fitCamera();
-    showZoomBadge();
-  }
-
   function showZoomBadge() {
     if (!badge) return;
     if (!state.photoReady) return;
@@ -1126,8 +1275,8 @@
   function handleResize() {
     fitCanvas();
     if (state.photoReady) {
-      clampCamera();
-      buildSideText();     /* regenerate side text for new viewport */
+      if (!state.tween) clampCamera();
+      buildSideText();
       drawOnce(performance.now() / 1000);
     }
   }
@@ -1211,28 +1360,27 @@
     const fx = $('fx');
     if (!fx) return;
 
-    /* Respect reduced-motion. */
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
 
     const rand = (a, b) => a + Math.random() * (b - a);
 
-    /* Floating hearts */
+    /* Floating hearts — slightly more noticeable than before, still subtle. */
     for (let i = 0; i < HEART_COUNT; i++) {
       const h = document.createElement('span');
       h.className = 'heart';
       h.textContent = '♥';
       h.setAttribute('aria-hidden', 'true');
       h.style.left = rand(2, 98).toFixed(2) + 'vw';
-      h.style.fontSize = rand(8, 14).toFixed(1) + 'px';
-      h.style.opacity = rand(0.18, 0.38).toFixed(2);
+      h.style.fontSize = rand(9, 15).toFixed(1) + 'px';
+      h.style.opacity = rand(0.24, 0.42).toFixed(2);
       h.style.animationDuration = rand(18, 34).toFixed(1) + 's';
       h.style.animationDelay = (-rand(0, 26)).toFixed(1) + 's';
       fx.appendChild(h);
     }
 
-    /* Glowing sparks */
+    /* Glowing sparks — more of them, slightly larger. */
     for (let j = 0; j < SPARK_COUNT; j++) {
       const s = document.createElement('span');
       s.className = 'spark';
@@ -1241,7 +1389,7 @@
       s.style.bottom = rand(-20, 10).toFixed(1) + 'vh';
       s.style.animationDuration = rand(16, 40).toFixed(1) + 's';
       s.style.animationDelay = (-rand(0, 34)).toFixed(1) + 's';
-      const sz = rand(1.6, 3.4).toFixed(1);
+      const sz = rand(2.0, 4.0).toFixed(1);
       s.style.width = sz + 'px';
       s.style.height = sz + 'px';
       fx.appendChild(s);
