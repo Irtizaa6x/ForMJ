@@ -5,11 +5,12 @@
    Phases (body[data-phase]): sealed > opening > reveal > done
 
    Rendering
-   • The portrait is made of text only: each letter takes the photograph's
-     colour. The photograph itself appears only via "Words / Photo".
+   • The portrait is made of text only, in one colour. Opacity alone, taken
+     from the photograph's light and shade, forms the face. The photograph
+     itself appears only via "Words / Photo".
    • Two bitmaps of it are prepared once; close-ups are drawn as live text.
-   • The finished scene is cached and only redrawn when the camera or the
-     layout changes. Nothing runs while the picture is still.
+   • The words drift gently in a few prepared layers. The motion pauses in
+     hidden tabs, in the photo view and with "reduce motion" on.
    ========================================================================== */
 
 (function () {
@@ -20,9 +21,9 @@
   const PHOTO_FILE = 'mj.jpg';
 
   const CFG = {
-    fontPx: 6,
-    line: 7,
-    gap: 3,
+    fontPx: 11,
+    line: 12,
+    gap: 5,
     hover: 40,          // brush radius in photo pixels
     contrast: 1.00,     // 1.00 = the photograph's own tones
     brightness: 1.00,
@@ -32,12 +33,18 @@
   const LOW_MEMORY      = (navigator.deviceMemory || 8) <= 2;
   const MAX_WORLD_DIM   = 2400;
   const MAX_DPR         = LOW_MEMORY ? 2 : 3;
-  const BITMAP_SCALE    = LOW_MEMORY ? 1 : 2;
+  const BITMAP_SCALE    = LOW_MEMORY ? 1 : 1.5;
   const CELL            = 64;
   const LIVE_MAX_WORDS  = 900;    // most words drawn as text in a moving frame
-  const LIFT_ALPHA      = 0.80;   // extra light on the letters
-  const STROKE_W        = 0.35;   // thickens letters so the colour reads
-  const TONE_GAMMA      = 0.80;   // lifts dark hair off the black background
+  const INK             = [255, 228, 238];   // the one text colour
+  const STROKE_W        = 0.09;   // letter thickening, as a share of font size
+  const TONE_GAMMA      = 1.15;   // above 1 = deeper shadows
+  const DETAIL          = 1.4;    // local contrast around eyes, nose and lips
+  const FACE            = { x: 0.53, y: 0.44, rx: 0.34, ry: 0.34 };  // for mj.jpg
+  const OUTSIDE_ALPHA   = 0.42;   // how far the surroundings recede
+  const LAYERS          = 4;      // groups of words that drift separately
+  const FLOAT_PX        = 2.4;    // drift distance, in photo pixels
+  const FLOAT_FRAME_MS  = 32;     // about 30 frames a second while drifting
 
   const SIDE_TEXT_ALPHA_MIN = 0.16;
   const SIDE_TEXT_ALPHA_MAX = 0.32;
@@ -410,10 +417,10 @@
   }
 
   const state = {
-    img: null, photoData: null, toneCv: null,
+    img: null, photoData: null, toneCv: null, localLight: null,
     W: 0, H: 0,
     words: [], grid: new Map(),
-    bitmapBig: null, bitmapSmall: null,
+    layersBig: [], layersSmall: [], lastDraw: 0,
     sideTextItems: [], sideTextSize: 0,
     cam: { x: 0, y: 0, z: 1 },
     mouse: { x: -9999, y: -9999 },
@@ -435,6 +442,8 @@
   const measureCtx = makeCanvas(1, 1).getContext('2d');
   const sceneCv = makeCanvas(1, 1);   // cached words view, screen sized
   const layerCv = makeCanvas(1, 1);   // scratch: live letters
+  const calm = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   const phase = () => document.body.dataset.phase;
   const setPhase = (p) => { document.body.dataset.phase = p; };
@@ -540,6 +549,7 @@
     state.photoData = pctx.getImageData(0, 0, state.W, state.H).data;
 
     state.photoReady = true;
+    buildLocalLight();
     state.focusPoint = pickInitialFocus();
     rebuild();
     buildSideText();
@@ -555,23 +565,48 @@
   const ready = () => Promise.all([loadImage(), loadFonts()])
     .then(([img]) => ingestImage(img));
 
-  /* ---- 7. Tone for the letters (a copy; the photo itself is not changed) - */
+  /* ---- 7. Opacity map (built from a copy; the photo is not changed) ------ */
 
+  /* Light around each point, from a heavily softened copy of the photo. */
+  function buildLocalLight() {
+    const { W, H, img } = state;
+    const sw = Math.max(1, Math.round(W / 40)), sh = Math.max(1, Math.round(H / 40));
+    const small = makeCanvas(sw, sh);
+    const sg = small.getContext('2d');
+    sg.imageSmoothingQuality = 'high';
+    sg.drawImage(img, 0, 0, sw, sh);
+    const big = makeCanvas(W, H);
+    const bg = big.getContext('2d', { willReadFrequently: true });
+    bg.imageSmoothingQuality = 'high';
+    bg.drawImage(small, 0, 0, W, H);
+    state.localLight = bg.getImageData(0, 0, W, H).data;
+  }
+
+  /* One colour everywhere; only the alpha channel carries the picture. */
   function buildTone() {
-    const { W, H, photoData } = state;
+    const { W, H, photoData, localLight } = state;
     const tone = state.toneCv || makeCanvas(W, H);
     const g = tone.getContext('2d');
     const out = g.createImageData(W, H);
-    const lut = new Uint8ClampedArray(256);
-    for (let v = 0; v < 256; v++) {
-      lut[v] = ((Math.pow(v / 255, TONE_GAMMA) - 0.5) * CFG.contrast + 0.5) * CFG.brightness * 255;
-    }
     const d = out.data;
-    for (let i = 0; i < d.length; i += 4) {
-      d[i]     = lut[photoData[i]];
-      d[i + 1] = lut[photoData[i + 1]];
-      d[i + 2] = lut[photoData[i + 2]];
-      d[i + 3] = 255;
+    const lum = (a, i) => (0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]) / 255;
+
+    for (let y = 0, i = 0; y < H; y++) {
+      for (let x = 0; x < W; x++, i += 4) {
+        const l = lum(photoData, i);
+        let v = l + (l - lum(localLight, i)) * DETAIL;
+        v = clamp(((v - 0.5) * CFG.contrast + 0.5) * CFG.brightness, 0, 1);
+        v = Math.pow(clamp((v - 0.08) / 0.72, 0, 1), TONE_GAMMA);
+
+        const r = Math.hypot((x / W - FACE.x) / FACE.rx, (y / H - FACE.y) / FACE.ry);
+        const t = clamp((r - 0.8) / 0.7, 0, 1);
+        const depth = lerp(1, OUTSIDE_ALPHA, t * t * (3 - 2 * t));
+
+        d[i] = INK[0];
+        d[i + 1] = INK[1];
+        d[i + 2] = INK[2];
+        d[i + 3] = 255 * (0.07 + 0.93 * v) * depth;
+      }
     }
     g.putImageData(out, 0, 0);
     state.toneCv = tone;
@@ -581,24 +616,9 @@
 
   function fontStr() { return `600 ${CFG.fontPx}px ${CFG.font}`; }
 
-  /* Average colour under a word, used by the brush highlight. */
-  function sampleRegion(x0, x1, y) {
-    const { W, H, photoData } = state;
-    const row = clamp(Math.round(y), 0, H - 1) * W;
-    let r = 0, g = 0, b = 0;
-    const n = 6;
-    for (let i = 0; i < n; i++) {
-      const p = (row + clamp(Math.round(lerp(x0, x1, i / (n - 1))), 0, W - 1)) * 4;
-      r += photoData[p];
-      g += photoData[p + 1];
-      b += photoData[p + 2];
-    }
-    return { r: r / n, g: g / n, b: b / n };
-  }
-
   function makeWord(text, x, y, w, seed) {
-    const c = sampleRegion(x, x + w, y);
-    return { text, x, y, w, cx: x + w / 2, cy: y, r: c.r, g: c.g, b: c.b, seed };
+    return { text, x, y, w, cx: x + w / 2, cy: y, seed,
+             layer: Math.floor(seed * 997) % LAYERS };
   }
 
   function buildWords() {
@@ -725,7 +745,7 @@
     return out;
   }
 
-  /* ---- 9. Prepared bitmaps ------------------------------------------------ */
+  /* ---- 9. Letters and drift ----------------------------------------------- */
 
   function textSetup(g) {
     g.font = fontStr();
@@ -733,59 +753,61 @@
     g.textAlign = 'start';
   }
 
-  /* White letters, then keep the photograph only where the letters are. */
-  function stencil(g, words) {
+  /* Where a group of words is at time t (seconds). t = null means at rest. */
+  function drift(layer, t, zoom = 1) {
+    if (t === null) return { x: 0, y: 0, a: 1 };
+    const p = (layer / LAYERS) * Math.PI * 2;
+    const reach = FLOAT_PX * Math.min(1, 4 / zoom);   // calmer close up
+    return {
+      x: reach * 0.6 * Math.sin(t * 0.65 + p * 1.7),
+      y: reach * Math.sin(t * 0.95 + p),
+      a: 0.9 + 0.1 * Math.sin(t * 0.8 + p)
+    };
+  }
+
+  /* Solid letters first, then coloured and faded by the opacity map. */
+  function stencil(g, words, t, zoom = 1) {
     textSetup(g);
     g.fillStyle = g.strokeStyle = '#fff';
-    g.lineWidth = STROKE_W;
+    /* Thickening helps at a distance; close up the letters stay fine. */
+    g.lineWidth = CFG.fontPx * STROKE_W * Math.min(1, 1.5 / zoom);
+    const offsets = [];
+    for (let i = 0; i < LAYERS; i++) offsets.push(drift(i, t, zoom));
     for (const w of words) {
+      const o = offsets[w.layer];
       const max = w.max || 10000;
-      g.fillText(w.text, w.x, w.y, max);
-      g.strokeText(w.text, w.x, w.y, max);
+      g.globalAlpha = o.a;
+      g.fillText(w.text, w.x + o.x, w.y + o.y, max);
+      g.strokeText(w.text, w.x + o.x, w.y + o.y, max);
     }
+    g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-in';
     g.imageSmoothingQuality = 'high';
     g.drawImage(state.toneCv, 0, 0, state.W, state.H);
     g.globalCompositeOperation = 'source-over';
   }
 
-  function underlay(g) {
-    g.fillStyle = '#050307';
-    g.fillRect(0, 0, state.W, state.H);
-  }
-
-  /* Draws the letters layer, then adds a little of its own light. */
-  function addLetters(g, layer, w, h) {
-    g.drawImage(layer, 0, 0, w, h);
-    g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = LIFT_ALPHA;
-    g.drawImage(layer, 0, 0, w, h);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-over';
-  }
-
+  /* One transparent bitmap per drifting group, at two sizes. */
   function buildBitmaps() {
     const { W, H } = state;
     const s = BITMAP_SCALE;
-    const letters = makeCanvas(W * s, H * s);
-    const lg = letters.getContext('2d');
-    lg.scale(s, s);
-    stencil(lg, state.words);
+    for (let i = 0; i < LAYERS; i++) {
+      const big = state.layersBig[i] || makeCanvas(Math.round(W * s), Math.round(H * s));
+      const bg = big.getContext('2d');
+      bg.setTransform(1, 0, 0, 1, 0, 0);
+      bg.clearRect(0, 0, big.width, big.height);
+      bg.setTransform(s, 0, 0, s, 0, 0);
+      stencil(bg, state.words.filter((w) => w.layer === i), null);
 
-    const big = state.bitmapBig || makeCanvas(W * s, H * s);
-    const bg = big.getContext('2d');
-    bg.setTransform(s, 0, 0, s, 0, 0);
-    underlay(bg);
-    addLetters(bg, letters, W, H);
+      const small = state.layersSmall[i] || makeCanvas(W, H);
+      const sg = small.getContext('2d');
+      sg.clearRect(0, 0, W, H);
+      sg.imageSmoothingQuality = 'high';
+      sg.drawImage(big, 0, 0, W, H);
 
-    const small = state.bitmapSmall || makeCanvas(W, H);
-    const sg = small.getContext('2d');
-    sg.imageSmoothingQuality = 'high';
-    sg.drawImage(big, 0, 0, W, H);
-
-    letters.width = letters.height = 0;   // free memory at once
-    state.bitmapBig = big;
-    state.bitmapSmall = small;
+      state.layersBig[i] = big;
+      state.layersSmall[i] = small;
+    }
   }
 
   function rebuild() {
@@ -837,7 +859,7 @@
     for (const item of state.sideTextItems) {
       const x = item.x * k, y = item.y * k, w = item.w * k;
       if (x + w > left && x < right && y + size / 2 > top && y - size / 2 < bottom) continue;
-      g.fillStyle = `rgba(190, 150, 175, ${item.alpha})`;
+      g.fillStyle = `rgba(${INK}, ${item.alpha * 0.6})`;
       g.fillText(item.text, x, y);
     }
   }
@@ -933,14 +955,20 @@
     g.setTransform(cam.z, 0, 0, cam.z, vw / 2 - cam.x * cam.z, vh / 2 - cam.y * cam.z);
   }
 
-  /* The words view: side text, then the portrait. */
-  function drawScene(g, vw, vh, cam, moving, k) {
+  /* The still backdrop of the words view. It is cached. */
+  function drawScene(g, vw, vh, cam, k) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, vw, vh);
     drawSideText(g, cam, vw, vh, k);
+    applyCamera(g, cam, vw, vh);
+    g.fillStyle = '#050307';
+    g.fillRect(0, 0, state.W, state.H);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
 
-    const sharpEnough = cam.z <= BITMAP_SCALE * 1.05;
-    const list = sharpEnough ? null : visibleWords(cam, vw, vh);
+  /* The floating words: live text in close-ups, prepared layers otherwise. */
+  function drawPortrait(g, cam, vw, vh, t, moving) {
+    const list = cam.z > BITMAP_SCALE * 1.05 ? visibleWords(cam, vw, vh) : null;
 
     if (list && (!moving || list.length <= LIVE_MAX_WORDS)) {
       if (layerCv.width !== vw || layerCv.height !== vh) {
@@ -951,30 +979,34 @@
       lg.setTransform(1, 0, 0, 1, 0, 0);
       lg.clearRect(0, 0, vw, vh);
       applyCamera(lg, cam, vw, vh);
-      stencil(lg, list);
-
-      applyCamera(g, cam, vw, vh);
-      underlay(g);
+      stencil(lg, list, t, cam.z);
       g.setTransform(1, 0, 0, 1, 0, 0);
-      addLetters(g, layerCv, vw, vh);
+      g.drawImage(layerCv, 0, 0);
     } else {
       applyCamera(g, cam, vw, vh);
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = 'high';
-      g.drawImage(cam.z <= 1 ? state.bitmapSmall : state.bitmapBig, 0, 0, state.W, state.H);
+      const set = cam.z <= 1 ? state.layersSmall : state.layersBig;
+      for (let i = 0; i < LAYERS; i++) {
+        const o = drift(i, t);
+        g.globalAlpha = o.a;
+        g.drawImage(set[i], o.x, o.y, state.W, state.H);
+      }
+      g.globalAlpha = 1;
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /* "For You MJ" glows at the start and settles into the photo's colour. */
-  function drawFocusGlow(g, strength) {
+  /* "For You MJ" shines at the start and settles into the portrait. */
+  function drawFocusGlow(g, strength, t) {
     const w = state.focusWord;
     if (!w || strength <= 0) return;
+    const o = drift(w.layer, t, state.cam.z);
     applyCamera(g, state.cam, cv.width, cv.height);
     textSetup(g);
     g.globalAlpha = strength;
-    g.fillStyle = '#ffd6ea';
-    g.fillText(w.text, w.x, w.y);
+    g.fillStyle = `rgb(${INK})`;
+    g.fillText(w.text, w.x + o.x, w.y + o.y);
     g.globalAlpha = 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -989,19 +1021,18 @@
     const list = queryRect(m.x - reach, m.y - reach, m.x + reach, m.y + reach);
     applyCamera(g, state.cam, cv.width, cv.height);
     textSetup(g);
+    g.fillStyle = `rgb(${INK})`;
     let drew = false;
     for (const w of list) {
       const dx = w.cx - m.x, dy = w.cy - m.y;
       const near = Math.exp(-(dx * dx + dy * dy) / (R * R));
       if (near < 0.05) continue;
-      const light = (c) => (c + (255 - c) * 0.45 * near) | 0;
       const lift = near * 5 * Math.sin(t * 2.4 + w.seed);
       const sc = 1 + near * 0.12;
       g.save();
       g.translate(w.cx, w.y - lift);
       g.scale(sc, sc);
-      g.globalAlpha = near;
-      g.fillStyle = `rgb(${light(w.r)},${light(w.g)},${light(w.b)})`;
+      g.globalAlpha = near * 0.85;
       g.fillText(w.text, -w.w / 2, 0);
       g.restore();
       drew = true;
@@ -1054,6 +1085,17 @@
     state.frame = 0;
     if (!state.photoReady) return;
 
+    const floating = !calm.matches && state.photoAlpha < 1 &&
+      (phase() === 'reveal' || isDone());
+    const busy = state.reveal || state.tween || state.fade || state.pinch ||
+      state.sceneDirty || state.mouse.x > -9000;
+    if (floating && !busy && now - state.lastDraw < FLOAT_FRAME_MS) {
+      invalidate();
+      return;
+    }
+    state.lastDraw = now;
+    const t = floating ? now / 1000 : null;
+
     if (state.reveal) updateReveal(now);
 
     if (state.tween) {
@@ -1081,14 +1123,15 @@
     let brushing = false;
     if (state.photoAlpha < 1) {
       if (state.sceneDirty) {
-        drawScene(sceneCv.getContext('2d'), cv.width, cv.height, state.cam, moving, 1);
+        drawScene(sceneCv.getContext('2d'), cv.width, cv.height, state.cam, 1);
         state.sceneDirty = false;
       }
       ctx.drawImage(sceneCv, 0, 0);
+      drawPortrait(ctx, state.cam, cv.width, cv.height, t, moving);
       if (state.reveal) {
-        drawFocusGlow(ctx, 1 - easeInOutCubic(state.reveal.zoomT || 0));
+        drawFocusGlow(ctx, 1 - easeInOutCubic(state.reveal.zoomT || 0), t);
       } else if (!isDone()) {
-        drawFocusGlow(ctx, 1);
+        drawFocusGlow(ctx, 1, t);
       }
       brushing = drawBrush(ctx, now / 1000);
     } else {
@@ -1098,7 +1141,7 @@
       drawPhoto(ctx, state.cam, cv.width, cv.height, state.photoAlpha);
     }
 
-    if (state.reveal || state.tween || state.fade || brushing) invalidate();
+    if (state.reveal || state.tween || state.fade || brushing || floating) invalidate();
   }
 
   /* ---- 14. Opening sequence ----------------------------------------------- */
@@ -1316,7 +1359,8 @@
       drawSideText(ag, cam, outW, outH, k);
       drawPhoto(ag, cam, outW, outH, 1);
     } else {
-      drawScene(ag, outW, outH, cam, false, k);
+      drawScene(ag, outW, outH, cam, k);
+      drawPortrait(ag, cam, outW, outH, null, false);
     }
 
     const out = makeCanvas(outW, outH);
