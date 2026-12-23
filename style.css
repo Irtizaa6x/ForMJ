@@ -458,6 +458,230 @@ input[type="range"]:focus-visible {
 }
 
 /* -------------------------------------------------------------------------- */
+/* 10b. Sealed letter opening + reveal states                                  */
+/*      body[data-phase]: sealed > opening > reveal > done                     */
+/* -------------------------------------------------------------------------- */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 5vh, 40px);
+  padding: 24px;
+  text-align: center;
+  background:
+    radial-gradient(46% 34% at 50% 52%, rgba(255, 143, 196, 0.14), transparent 70%),
+    radial-gradient(120% 90% at 50% 30%, #1a0b17 0%, #0a0410 55%, var(--bg-deep) 100%);
+}
+
+.intro-message {
+  margin: 0;
+  font: italic 500 clamp(26px, 6.5vw, 42px)/1.25 var(--font-display);
+  letter-spacing: 0.01em;
+  color: var(--pink);
+  text-shadow: 0 0 24px rgba(255, 120, 180, 0.28);
+}
+
+.envelope {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  --env-w: min(78vw, 320px, 48vh);
+  width: var(--env-w);
+  aspect-ratio: 3 / 2;
+  /* Headroom so the open flap and letter never cover the message. */
+  margin: calc(var(--env-w) * 0.36) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  perspective: 900px;
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.6),
+    0 0 46px rgba(255, 120, 180, 0.16);
+  transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+}
+
+.envelope:disabled { cursor: default; }
+
+.envelope:focus-visible {
+  outline: 2px solid var(--pink-hot);
+  outline-offset: 8px;
+}
+
+@media (hover: hover) {
+  .envelope:not(:disabled):hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 30px 66px rgba(0, 0, 0, 0.62),
+      0 0 60px rgba(255, 120, 180, 0.28);
+  }
+}
+
+.envelope:not(:disabled):active { transform: scale(0.985); }
+
+.envelope > span {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.envelope-back {
+  inset: 0;
+  z-index: 1;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #4a1f36, #2a1020);
+}
+
+.envelope-letter {
+  left: 7%;
+  right: 7%;
+  top: 9%;
+  bottom: 7%;
+  z-index: 2;
+  border-radius: 5px;
+  background:
+    linear-gradient(rgba(194, 70, 124, 0.35), rgba(194, 70, 124, 0.35)) 50% 24% / 52% 1px no-repeat,
+    linear-gradient(rgba(194, 70, 124, 0.25), rgba(194, 70, 124, 0.25)) 50% 36% / 68% 1px no-repeat,
+    linear-gradient(175deg, #fff6f0, #f1dbe0);
+}
+
+.envelope-front {
+  inset: 0;
+  z-index: 3;
+  border-radius: 10px;
+  clip-path: polygon(0 0, 50% 58%, 100% 0, 100% 100%, 0 100%);
+  background:
+    linear-gradient(to top right, rgba(255, 214, 234, 0.08), transparent 55%),
+    linear-gradient(175deg, #63294a, #3b162c);
+}
+
+.envelope-flap {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 62%;
+  z-index: 4;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: 50% 0;
+  background: linear-gradient(180deg, #7a3359, #552341);
+}
+
+.envelope-seal {
+  left: 50%;
+  top: 60%;
+  width: 17%;
+  aspect-ratio: 1;
+  z-index: 5;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #f08ab8, #a82f66 58%, #741c45);
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.45),
+    0 0 16px rgba(255, 143, 196, 0.45),
+    inset 0 0 0 3px rgba(255, 214, 234, 0.22);
+}
+
+.intro-cue {
+  margin: 0;
+  font: 500 12px/1 var(--font-ui);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #c48fae;
+  transition: opacity 0.3s ease;
+}
+
+/* The only looping animation here, and only while the letter is sealed. */
+body[data-phase="sealed"] .intro-cue { animation: cue 2.4s ease-in-out infinite; }
+
+@keyframes cue {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+
+/* Keep hidden background animation idle behind the sealed letter. */
+body[data-phase="sealed"] .bg::before,
+body[data-phase="sealed"] .heart,
+body[data-phase="sealed"] .spark { animation-play-state: paused; }
+
+/* Opening: seal releases, flap lifts, letter rises. */
+body:not([data-phase="sealed"]) .intro-cue { opacity: 0; }
+
+body:not([data-phase="sealed"]) .envelope-seal {
+  animation: seal-release 0.35s ease-out forwards;
+}
+
+body:not([data-phase="sealed"]) .envelope-flap {
+  animation: flap-open 0.75s cubic-bezier(0.65, 0, 0.35, 1) 0.25s forwards;
+}
+
+body:not([data-phase="sealed"]) .envelope-letter {
+  animation: letter-rise 0.8s var(--ease-out) 0.85s forwards;
+}
+
+@keyframes seal-release {
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+}
+
+@keyframes flap-open {
+  0%   { transform: rotateX(0deg);   z-index: 4; }
+  50%  { z-index: 4; }
+  51%  { z-index: 1; }
+  100% { transform: rotateX(180deg); z-index: 1; }
+}
+
+@keyframes letter-rise {
+  to { transform: translateY(-34%); }
+}
+
+/* Hand over to the portrait. The canvas underneath never moves or resizes. */
+body[data-phase="reveal"] .intro,
+body[data-phase="done"] .intro {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+}
+
+body:not([data-phase="done"]) .stage { cursor: default; }
+
+/* Controls stay out of sight until the reveal has finished. */
+.ui,
+.credit,
+.panel { transition: opacity 0.8s var(--ease-out); }
+
+body:not([data-phase="done"]) :is(.ui, .credit, .panel, .zoom-badge) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#viewToggle[aria-pressed="true"] {
+  background: rgba(82, 36, 63, 0.92);
+  border-color: var(--pink-hot);
+}
+
+/* Photo loading error: app.js adds .error so it sits above the letter. */
+.hint.error {
+  z-index: 30;
+  top: auto;
+  bottom: 24px;
+  left: 16px;
+  right: 16px;
+  display: block;
+  padding: 12px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+  opacity: 1;
+}
+
+/* -------------------------------------------------------------------------- */
 /* 11. No-script fallback                                                     */
 /* -------------------------------------------------------------------------- */
 noscript {
@@ -511,7 +735,30 @@ noscript {
   .zoom-badge,
   .btn,
   .credit { transition: none; }
+
+  /* Letter opens with short fades instead of movement. animationend and
+     transitionend still fire, so app.js needs no separate path. */
+  .envelope,
+  .ui,
+  .panel { transition: none; }
+  .envelope:not(:disabled):hover,
+  .envelope:not(:disabled):active { transform: none; }
+  body[data-phase="sealed"] .intro-cue { animation: none; }
+  body:not([data-phase="sealed"]) .envelope-seal,
+  body:not([data-phase="sealed"]) .envelope-flap {
+    animation: soft-out 0.25s linear forwards;
+  }
+  body:not([data-phase="sealed"]) .envelope-letter {
+    animation: soft-hold 0.4s linear forwards;
+  }
+  body[data-phase="reveal"] .intro,
+  body[data-phase="done"] .intro {
+    transition: opacity 0.2s linear, visibility 0s linear 0.2s;
+  }
 }
+
+@keyframes soft-out  { to { opacity: 0; } }
+@keyframes soft-hold { from { opacity: 0.8; } to { opacity: 1; } }
 
 /* -------------------------------------------------------------------------- */
 /* 14. Forced colors / high contrast                                          */
@@ -519,6 +766,7 @@ noscript {
 @media (forced-colors: active) {
   .btn,
   .credit,
-  .panel { border: 1px solid ButtonText; }
+  .panel,
+  .envelope { border: 1px solid ButtonText; }
   .stage { forced-color-adjust: none; }
 }
