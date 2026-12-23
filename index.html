@@ -2,72 +2,112 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Love letter portrait · reel edition · @arpita_techai</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Love letter portrait · @arpita_techai</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#050307; --ink:#f6e6ee; --pink:#ffd6ea; --edge:#6b3657;
-    --panel:#160c12; --panel2:#1f1119;
+    --panel:#160c12;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
-            font-family:Inter,system-ui,sans-serif;overflow:hidden}
-  body{display:flex;align-items:center;justify-content:center}
-
-  #stage{display:block;cursor:crosshair;touch-action:none;
-         box-shadow:0 0 80px rgba(255,120,190,.08);border-radius:6px}
-
-  /* ---------- chrome ---------- */
-  #ui{position:fixed;left:14px;top:14px;display:flex;gap:8px;flex-wrap:wrap;
-      align-items:center;z-index:5}
-  .btn{background:#24121d;color:var(--pink);border:1px solid var(--edge);
-       border-radius:9px;padding:8px 13px;font-size:13px;font-weight:500;
-       cursor:pointer;user-select:none;line-height:1;transition:.15s}
-  .btn:hover{background:#34192a;border-color:#a35a86}
-  .btn.on{background:var(--pink);color:#2a0d1c;border-color:var(--pink)}
-  .btn:disabled{opacity:.35;cursor:default}
-
-  #hint{position:fixed;left:0;right:0;top:44%;text-align:center;opacity:.75;
-        pointer-events:none;font-size:15px;z-index:3;transition:opacity .5s}
+  html,body{
+    margin:0; height:100%; width:100%;
+    background:var(--bg); color:var(--ink);
+    font-family:Inter,system-ui,sans-serif;
+    overflow:hidden;
+    -webkit-user-select:none; user-select:none;
+    touch-action:none;
+  }
+  #stage{
+    position:fixed; inset:0;
+    width:100vw; height:100vh;
+    display:block;
+    cursor:crosshair;
+  }
+  #ui{
+    position:fixed; left:14px; top:14px;
+    display:flex; gap:8px; flex-wrap:wrap;
+    align-items:center; z-index:5;
+  }
+  .btn{
+    background:#24121d; color:var(--pink);
+    border:1px solid var(--edge); border-radius:9px;
+    padding:8px 13px; font-size:13px; font-weight:500;
+    cursor:pointer; line-height:1;
+    transition:background .15s, border-color .15s, transform .1s;
+  }
+  .btn:hover{background:#34192a; border-color:#a35a86}
+  .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.35; cursor:default}
+  #hint{
+    position:fixed; left:0; right:0; top:44%;
+    text-align:center; font-size:15px;
+    opacity:.8; pointer-events:none; z-index:3;
+    transition:opacity .4s;
+    padding:0 20px;
+  }
   #hint b{color:var(--pink)}
-
-  #credit{position:fixed;right:14px;bottom:12px;font-size:12px;opacity:.55;z-index:5}
-  #rec{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:6;
-       display:none;align-items:center;gap:8px;background:#3a0d18;
-       border:1px solid #a3263c;border-radius:99px;padding:6px 14px;
-       font-size:12px;letter-spacing:.06em}
-  #rec.on{display:flex}
-  #rec i{width:8px;height:8px;border-radius:50%;background:#ff4560;
-         animation:blink 1s infinite}
-  @keyframes blink{50%{opacity:.15}}
-
-  /* ---------- settings ---------- */
-  #panel{position:fixed;right:14px;top:14px;width:262px;z-index:6;
-         background:var(--panel);border:1px solid #3a1f2e;border-radius:14px;
-         padding:14px 15px 16px;display:none;font-size:12px;
-         box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  #credit{
+    position:fixed; right:14px; bottom:12px;
+    font-size:12px; opacity:.55; z-index:5;
+    pointer-events:none;
+  }
+  #panel{
+    position:fixed; right:14px; top:14px;
+    width:250px; z-index:6;
+    background:var(--panel);
+    border:1px solid #3a1f2e; border-radius:14px;
+    padding:14px 15px 16px;
+    display:none; font-size:12px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
   #panel.on{display:block}
-  #panel h4{margin:0 0 12px;font-size:11px;letter-spacing:.14em;
-            text-transform:uppercase;color:#c48fae;font-weight:600}
-  .row{display:flex;align-items:center;justify-content:space-between;
-       gap:10px;margin-bottom:11px}
+  #panel h4{
+    margin:0 0 12px; font-size:11px;
+    letter-spacing:.14em; text-transform:uppercase;
+    color:#c48fae; font-weight:600;
+  }
+  .row{
+    display:flex; align-items:center;
+    justify-content:space-between;
+    gap:10px; margin-bottom:11px;
+  }
   .row span{color:#cbb0be}
-  .row em{font-style:normal;color:var(--pink);font-variant-numeric:tabular-nums;
-          min-width:34px;text-align:right}
-  input[type=range]{-webkit-appearance:none;appearance:none;width:126px;height:3px;
-        background:#4a2537;border-radius:3px;outline:none}
-  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;
-        height:13px;border-radius:50%;background:var(--pink);cursor:pointer}
-  input[type=range]::-moz-range-thumb{width:13px;height:13px;border:0;
-        border-radius:50%;background:var(--pink);cursor:pointer}
-  .chk{display:flex;align-items:center;gap:8px;cursor:pointer;color:#cbb0be;
-       margin-bottom:9px}
-  .chk input{accent-color:#ff8fc4;width:14px;height:14px;cursor:pointer}
-  #panel hr{border:0;border-top:1px solid #34192a;margin:13px 0 12px}
-  #panel .note{font-size:11px;line-height:1.5;color:#8c6d7c}
+  .row em{
+    font-style:normal; color:var(--pink);
+    font-variant-numeric:tabular-nums;
+    min-width:42px; text-align:right;
+  }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:118px; height:3px;
+    background:#4a2537; border-radius:3px; outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:13px; height:13px;
+    border-radius:50%; background:var(--pink); cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px; height:13px; border:0;
+    border-radius:50%; background:var(--pink); cursor:pointer;
+  }
+  #panel hr{border:0; border-top:1px solid #34192a; margin:13px 0 12px}
+  #panel .note{font-size:11px; line-height:1.55; color:#8c6d7c}
+  #zoomBadge{
+    position:fixed; left:50%; bottom:16px;
+    transform:translateX(-50%);
+    background:rgba(36,18,29,.85);
+    border:1px solid var(--edge); border-radius:99px;
+    padding:5px 14px; font-size:12px;
+    color:var(--pink); z-index:5;
+    pointer-events:none; opacity:0;
+    transition:opacity .3s;
+    font-variant-numeric:tabular-nums;
+  }
+  #zoomBadge.on{opacity:1}
 </style>
 </head>
 <body>
@@ -75,40 +115,26 @@
 <canvas id="stage"></canvas>
 
 <div id="ui">
-  <label class="btn">📷 Choose a photo
-    <input id="file" type="file" accept="image/*" hidden>
-  </label>
-  <button class="btn on" id="mode">▶ Reel</button>
+  <button class="btn" id="reset">Reset view</button>
   <button class="btn" id="save">Save PNG</button>
-  <button class="btn" id="record">● Record 1080×1920</button>
-  <button class="btn" id="panelBtn">⚙︎</button>
+  <button class="btn" id="panelBtn">⚙︎ Detail</button>
 </div>
 
-<div id="rec"><i></i> RECORDING REEL</div>
+<div id="hint">Loading <b>mj.jpg</b>…</div>
+<div id="credit">made by @arpita_techai</div>
+<div id="zoomBadge"></div>
 
 <aside id="panel">
-  <h4>Portrait</h4>
-  <div class="row"><span>Text size</span><input id="sFont" type="range" min="6" max="16" step="1"><em id="vFont"></em></div>
-  <div class="row"><span>Row spacing</span><input id="sLine" type="range" min="8" max="22" step="1"><em id="vLine"></em></div>
-  <div class="row"><span>Cutout</span><input id="sCut" type="range" min="0" max="1" step="0.02"><em id="vCut"></em></div>
-
+  <h4>Detail &amp; brush</h4>
+  <div class="row"><span>Text size</span><input id="sFont" type="range" min="5" max="16" step="1"><em id="vFont"></em></div>
+  <div class="row"><span>Row spacing</span><input id="sLine" type="range" min="7" max="22" step="1"><em id="vLine"></em></div>
+  <div class="row"><span>Brush radius</span><input id="sHover" type="range" min="40" max="320" step="5"><em id="vHover"></em></div>
+  <div class="row"><span>Contrast</span><input id="sContrast" type="range" min="0.7" max="1.6" step="0.02"><em id="vContrast"></em></div>
+  <div class="row"><span>Brightness</span><input id="sBright" type="range" min="0.7" max="1.4" step="0.02"><em id="vBright"></em></div>
   <hr>
-  <h4>Brush</h4>
-  <div class="row"><span>Radius</span><input id="sHover" type="range" min="40" max="280" step="5"><em id="vHover"></em></div>
-  <div class="row"><span>Glow</span><input id="sGlow" type="range" min="0" max="1" step="0.02"><em id="vGlow"></em></div>
-  <div class="row"><span>Motion blur</span><input id="sBlur" type="range" min="0" max="0.85" step="0.01"><em id="vBlur"></em></div>
-
-  <hr>
-  <label class="chk"><input id="cLabels" type="checkbox"> Language labels</label>
-  <label class="chk"><input id="cCounter" type="checkbox"> Word counter</label>
-
-  <hr>
-  <div class="note">Text size / spacing rebuild the layout. Everything else is instant.</div>
+  <div class="note">Smaller text = more detail but slower. Changes rebuild the layout (about 0.3s).</div>
 </aside>
 
-<div id="hint">Choose a photo — a <b>close-up face on a plain background</b> works best.</div>
-<div id="credit">made by @arpita_techai</div>
-
-<script src="reel.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
